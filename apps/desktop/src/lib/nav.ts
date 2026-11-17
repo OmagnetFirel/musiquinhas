@@ -20,3 +20,6 @@ export const NAV: NavEntry[] = [
   { id: "theory", label: "nav.theory", phase: 6 },
   { id: "settings", label: "nav.settings", phase: 1 },
 ];
+
+/** Screens implemented so far (others show a "coming in phase N" placeholder). */
+export const READY: ReadonlySet<ScreenId> = new Set(["library", "import", "player", "settings"]);

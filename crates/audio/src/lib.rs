@@ -1,6 +1,16 @@
 //! Audio engine for Musiquinhas.
 //!
-//! Phase 0 only holds the timing math shared by the sequencer and metronome.
-//! The real-time engine (cpal + rustysynth, lock-free callback) lands in phase 1.
+//! - [`midi`]: Standard MIDI File reader (input comes from Verovio's `renderToMIDI`).
+//! - [`song`]: pre-digested event list, tempo/meter maps and metronome clicks.
+//! - [`player`]: real-time sequencer (no allocation, no locks on the audio thread).
+//! - [`output`]: cpal output stream + rustysynth SoundFont synthesizer.
 
+pub mod midi;
+pub mod output;
+pub mod player;
+pub mod song;
 pub mod timing;
+
+pub use output::{AudioEngine, AudioError, AudioStatus};
+pub use player::Command;
+pub use song::Song;

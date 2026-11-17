@@ -13,7 +13,7 @@ members = [
 version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
-rust-version = "1.80"
+rust-version = "1.85"
 
 [workspace.dependencies]
 musiquinhas-core = { path = "crates/core" }
@@ -25,6 +25,22 @@ uuid = { version = "1", features = ["v4", "v7", "serde"] }
 chrono = { version = "0.4", default-features = false, features = ["clock", "serde", "std"] }
 thiserror = "2"
 rusqlite = { version = "0.32", features = ["bundled"] }
+musiquinhas-audio = { path = "crates/audio" }
+musiquinhas-import = { path = "crates/import" }
+zip = { version = "2", default-features = false, features = ["deflate"] }
+quick-xml = "0.37"
+sha2 = "0.10"
+base64 = "0.22"
+rustysynth = "1.3"
+cpal = "0.15"
+rtrb = "0.3"
+
+# Audio must be fast even in debug builds (SoundFont parsing, synthesis).
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.dev.package.musiquinhas-audio]
+opt-level = 3
 
 [workspace.lints.rust]
 unsafe_code = "deny"

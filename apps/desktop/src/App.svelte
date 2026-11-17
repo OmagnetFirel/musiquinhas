@@ -2,34 +2,42 @@
   import Sidebar from "./lib/components/Sidebar.svelte";
   import PlayerBar from "./lib/components/PlayerBar.svelte";
   import Library from "./lib/screens/Library.svelte";
+  import Import from "./lib/screens/Import.svelte";
+  import Player from "./lib/screens/Player.svelte";
+  import Settings from "./lib/screens/Settings.svelte";
   import Placeholder from "./lib/screens/Placeholder.svelte";
-  import { NAV, type ScreenId } from "./lib/nav";
-  import { getAppInfo, type AppInfo } from "./lib/ipc";
+  import { NAV } from "./lib/nav";
+  import { router } from "./lib/router.svelte";
+  import { player } from "./lib/player.svelte";
+  import { warmUpVerovio } from "./lib/verovio/client";
   import type { MessageKey } from "./lib/i18n";
 
-  let current = $state<ScreenId>("library");
-  let info = $state<AppInfo | null>(null);
-
   $effect(() => {
-    getAppInfo()
-      .then((i) => (info = i))
-      .catch((e: unknown) => console.error("app_info failed", e));
+    void player.init();
+    warmUpVerovio();
   });
 
-  const entry = $derived(NAV.find((n) => n.id === current) ?? NAV[0]!);
+  const entry = $derived(NAV.find((n) => n.id === router.current) ?? NAV[0]!);
+  const wide = $derived(router.current === "player");
 </script>
 
 <div class="flex h-full flex-col">
   <div class="flex min-h-0 flex-1">
-    <Sidebar {current} onselect={(id) => (current = id)} />
-    <main class="min-w-0 flex-1 overflow-y-auto px-10 py-8">
-      <div class="mx-auto max-w-5xl">
-        {#if current === "library"}
-          <Library {info} onimport={() => (current = "import")} />
-        {:else}
+    <Sidebar current={router.current} onselect={(id) => router.go(id)} />
+    <main data-scroll class="min-w-0 flex-1 overflow-y-auto px-10 py-8">
+      <div class="mx-auto {wide ? 'max-w-7xl' : 'max-w-5xl'}">
+        <!-- Player stays mounted so the engraving survives navigation. -->
+        <div hidden={router.current !== "player"}><Player /></div>
+        {#if router.current === "library"}
+          <Library />
+        {:else if router.current === "import"}
+          <Import />
+        {:else if router.current === "settings"}
+          <Settings />
+        {:else if router.current !== "player"}
           <Placeholder
             title={entry.label}
-            description={`screens.${current}` as MessageKey}
+            description={`screens.${router.current}` as MessageKey}
             phase={entry.phase}
           />
         {/if}

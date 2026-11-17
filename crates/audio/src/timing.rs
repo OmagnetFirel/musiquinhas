@@ -26,20 +26,6 @@ pub fn seconds_to_ticks(seconds: f64, ppq: u32, bpm: f64, speed: f64) -> u64 {
     (quarters * f64::from(ppq)).round().max(0.0) as u64
 }
 
-/// Tick positions of metronome clicks for one measure of `beats` beats whose
-/// unit is `beat_unit` (4 = quarter, 8 = eighth). Compound meters (6/8, 9/8,
-/// 12/8) click on the dotted-quarter pulse.
-pub fn metronome_clicks(beats: u8, beat_unit: u8, ppq: u32) -> Vec<u64> {
-    let unit_ticks = u64::from(ppq) * 4 / u64::from(beat_unit.max(1));
-    let compound = beat_unit == 8 && beats % 3 == 0 && beats > 3;
-    let (pulses, pulse_ticks) = if compound {
-        (beats / 3, unit_ticks * 3)
-    } else {
-        (beats, unit_ticks)
-    };
-    (0..u64::from(pulses)).map(|i| i * pulse_ticks).collect()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -67,15 +53,5 @@ mod tests {
     fn roundtrip_ticks_seconds() {
         let s = ticks_to_seconds(12_345, 480, 140.0, 1.3);
         assert_eq!(seconds_to_ticks(s, 480, 140.0, 1.3), 12_345);
-    }
-
-    #[test]
-    fn metronome_simple_and_compound_meters() {
-        assert_eq!(metronome_clicks(4, 4, 480), vec![0, 480, 960, 1440]);
-        assert_eq!(metronome_clicks(3, 4, 480), vec![0, 480, 960]);
-        // 12/8 => 4 dotted-quarter pulses of 720 ticks.
-        assert_eq!(metronome_clicks(12, 8, 480), vec![0, 720, 1440, 2160]);
-        // 5/4 stays simple.
-        assert_eq!(metronome_clicks(5, 4, 480).len(), 5);
     }
 }

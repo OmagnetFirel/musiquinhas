@@ -15,6 +15,8 @@
     "rust:test": "cargo test --workspace",
     "rust:lint": "cargo clippy --workspace --all-targets -- -D warnings",
     "rust:fmt": "cargo fmt --all -- --check",
-    "verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test && pnpm rust:fmt && pnpm rust:lint && pnpm rust:test"
+    "verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test && pnpm rust:fmt && pnpm rust:lint && pnpm rust:test",
+    "fetch:soundfont": "node scripts/fetch-soundfont.mjs",
+    "fixtures:musicxml": "node fixtures/musicxml/generate.mjs"
   }
 }

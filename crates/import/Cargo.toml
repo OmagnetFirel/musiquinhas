@@ -7,7 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-musiquinhas-core.workspace = true
+zip.workspace = true
+quick-xml.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

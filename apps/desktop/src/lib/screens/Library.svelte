@@ -1,14 +1,26 @@
 <script lang="ts">
   import IconFileMusic from "@tabler/icons-svelte/icons/file-music";
+  import IconTrash from "@tabler/icons-svelte/icons/trash";
   import Button from "../components/Button.svelte";
+  import Notice from "../components/Notice.svelte";
   import { t } from "../i18n";
-  import type { AppInfo } from "../ipc";
+  import { library } from "../library.svelte";
+  import { player } from "../player.svelte";
+  import { router } from "../router.svelte";
 
-  interface Props {
-    info: AppInfo | null;
-    onimport: () => void;
+  $effect(() => {
+    void library.refresh();
+  });
+
+  async function openScore(id: string): Promise<void> {
+    router.go("player");
+    await player.open(id);
   }
-  let { info, onimport }: Props = $props();
+
+  async function importAndOpen(): Promise<void> {
+    const id = await library.pickAndImport();
+    if (id) await openScore(id);
+  }
 </script>
 
 <header class="mb-8 flex items-end justify-between gap-4">
@@ -16,10 +28,12 @@
     <h1 class="text-2xl text-ink">{t("library.title")}</h1>
     <p class="mt-1 text-sm text-ink-2">{t("app.tagline")}</p>
   </div>
-  <Button variant="primary" onclick={onimport}>{t("library.importAction")}</Button>
+  <Button variant="primary" onclick={importAndOpen}>{t("library.importAction")}</Button>
 </header>
 
-{#if !info || info.scoreCount === 0}
+<Notice />
+
+{#if library.scores.length === 0}
   <section
     class="grid place-items-center rounded-card border border-dashed border-border bg-card-bg px-6 py-16 text-center shadow-card"
   >
@@ -30,49 +44,50 @@
     <p class="mt-2 max-w-sm text-sm text-ink-2">{t("library.emptyHint")}</p>
   </section>
 {:else}
-  <p class="tabular text-sm text-ink-2">{t("library.count", { n: info.scoreCount })}</p>
-{/if}
-
-<!-- Palette preview: functional harmony + status chips (validates tokens in both themes). -->
-<section class="mt-10" aria-label="Amostra de cores">
-  <h2 class="mb-3 text-lg text-ink">Campo harmônico de Dó maior</h2>
-  <div class="flex flex-wrap gap-2">
-    {#each [["C", "I", "tonic"], ["Dm", "ii", "subdominant"], ["Em", "iii", "tonic"], ["F", "IV", "subdominant"], ["G7", "V", "dominant"], ["Am", "vi", "tonic"], ["B°", "vii°", "dominant"]] as [chord, degree, fn] (degree)}
-      <span
-        class="fn-chip relative inline-flex items-center gap-1.5 overflow-hidden rounded-pill border px-3 py-1 text-sm font-medium text-ink"
-        style="--fn: var(--fn-{fn}); border-color: var(--fn-{fn})"
+  <p class="tabular mb-3 text-xs text-ink-muted">
+    {t("library.count", { n: library.scores.length })}
+  </p>
+  <ul class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
+    {#each library.scores as s (s.id)}
+      <li
+        class="group relative rounded-card border border-card-border bg-card-bg shadow-card transition-colors duration-fast ease-out hover:bg-surface-2"
       >
-        {chord} <span class="text-ink-2">· {degree}</span>
-      </span>
+        <button
+          type="button"
+          class="flex w-full flex-col items-start gap-1 p-4 text-left"
+          onclick={() => openScore(s.id)}
+        >
+          <span class="flex w-full items-start justify-between gap-2">
+            <span class="font-display text-lg leading-tight font-semibold text-ink">{s.title}</span>
+          </span>
+          <span class="text-sm text-ink-2">{s.composer ?? t("library.unknownComposer")}</span>
+          <span class="mt-3 flex gap-2">
+            {#if s.reviewStatus === "reviewed"}
+              <span
+                class="rounded-pill bg-chip-good-bg px-2.5 py-0.5 text-xs font-medium text-chip-good-fg"
+                >✓ {t("library.reviewed")}</span
+              >
+            {:else}
+              <span
+                class="rounded-pill bg-chip-warning-bg px-2.5 py-0.5 text-xs font-medium text-chip-warning-fg"
+                >~ {t("library.needsReview")}</span
+              >
+            {/if}
+            <span class="rounded-pill bg-surface-2 px-2.5 py-0.5 text-xs text-ink-2">
+              {s.source === "music_xml" ? "MusicXML" : s.source === "pdf" ? "PDF" : "Cifra"}
+            </span>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="absolute top-3 right-3 grid h-8 w-8 place-items-center rounded-input text-ink-muted opacity-0 transition-opacity duration-fast group-hover:opacity-100 hover:bg-btn-danger-bg hover:text-btn-danger-fg focus-visible:opacity-100"
+          title={t("library.remove")}
+          aria-label={t("library.removeNamed", { title: s.title })}
+          onclick={() => library.remove(s.id)}
+        >
+          <IconTrash size={16} stroke={1.75} />
+        </button>
+      </li>
     {/each}
-  </div>
-  <div class="mt-4 flex gap-2">
-    <span class="rounded-pill bg-chip-good-bg px-3 py-1 text-xs font-medium text-chip-good-fg"
-      >✓ {t("library.reviewed")}</span
-    >
-    <span class="rounded-pill bg-chip-warning-bg px-3 py-1 text-xs font-medium text-chip-warning-fg"
-      >~ {t("library.needsReview")}</span
-    >
-  </div>
-  {#if info}
-    <p class="mt-6 text-xs text-ink-muted">
-      {t("status.storageReady")} · schema v{info.schemaVersion} · {t("status.version", {
-        v: info.version,
-      })}
-    </p>
-  {/if}
-</section>
-
-<style>
-  .fn-chip::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--fn);
-    opacity: var(--fn-highlight-opacity);
-    z-index: -1;
-  }
-  .fn-chip {
-    isolation: isolate;
-  }
-</style>
+  </ul>
+{/if}
