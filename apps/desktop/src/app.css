@@ -1,0 +1,73 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+@config "../tailwind.config.ts";
+
+/* Bundled fonts (OFL) — no network needed. */
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/fraunces";
+
+@layer base {
+  html,
+  body,
+  #app {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--surface-0);
+    color: var(--ink);
+    font-family: theme(fontFamily.sans);
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    transition:
+      background-color var(--dur-base) var(--ease-out),
+      color var(--dur-base) var(--ease-out);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: theme(fontFamily.display);
+    font-weight: 600;
+    line-height: 1.15;
+    margin: 0;
+  }
+
+  /* Focus ring: 2px brand + 2px gap in surface color */
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* Thin scrollbar, no track */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}

@@ -1,0 +1,35 @@
+# Copyrighted test corpus — NEVER commit (see README / prompt rules)
+/fixtures/scores/*
+!/fixtures/scores/README.md
+
+# Rust
+/target/
+**/target/
+
+# Node
+node_modules/
+.pnpm-store/
+dist/
+.svelte-kit/
+*.tsbuildinfo
+
+# Tauri
+/apps/desktop/src-tauri/gen/schemas/
+/apps/desktop/src-tauri/binaries/
+
+# Optional modules / large binaries fetched by sidecar scripts
+/sidecars/out/
+/sidecars/cache/
+*.sf2
+*.sf3
+
+# Reports
+/reports/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.log

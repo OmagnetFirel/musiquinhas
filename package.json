@@ -1,0 +1,20 @@
+{
+  "name": "musiquinhas-monorepo",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "packageManager": "pnpm@10.27.0",
+  "scripts": {
+    "tauri": "pnpm --filter @musiquinhas/desktop tauri",
+    "dev": "pnpm --filter @musiquinhas/desktop dev",
+    "build": "pnpm --filter @musiquinhas/desktop build",
+    "lint": "pnpm --filter @musiquinhas/desktop lint",
+    "format": "pnpm --filter @musiquinhas/desktop format",
+    "format:check": "pnpm --filter @musiquinhas/desktop format:check",
+    "check": "pnpm --filter @musiquinhas/desktop check",
+    "test": "pnpm --filter @musiquinhas/desktop test",
+    "rust:test": "cargo test --workspace",
+    "rust:lint": "cargo clippy --workspace --all-targets -- -D warnings",
+    "rust:fmt": "cargo fmt --all -- --check",
+    "verify": "pnpm format:check && pnpm lint && pnpm check && pnpm test && pnpm rust:fmt && pnpm rust:lint && pnpm rust:test"
+  }
+}

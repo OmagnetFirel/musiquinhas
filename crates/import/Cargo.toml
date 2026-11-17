@@ -1,0 +1,13 @@
+[package]
+name = "musiquinhas-import"
+description = "Import pipelines: MusicXML, PDF -> OMR, chord chart -> OCR"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+musiquinhas-core.workspace = true
+
+[lints]
+workspace = true

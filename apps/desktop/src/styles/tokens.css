@@ -1,0 +1,169 @@
+/*
+ * Design tokens — "sala de concerto à noite".
+ * Every hex here was validated for contrast and color-blindness in both themes.
+ * DO NOT change a value without re-validating (see docs/adr/0006-design-tokens.md).
+ * Components never use raw hex: they use these variables via Tailwind semantic classes.
+ */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces & text */
+  --surface-0: #faf7f2;
+  --surface-1: #f3efe7;
+  --surface-2: #ebe6dc;
+  --border: #ddd7cb;
+  --ink: #1c1a24;
+  --ink-2: #5b5866;
+  --ink-muted: #6b6775;
+
+  /* Brand */
+  --brand: #5b3fd0;
+  --on-brand: #ffffff;
+  --accent-brass: #b8741a;
+  --accent-brass-text: #8a540c;
+
+  /* Navigation */
+  --nav-bg: #f3efe7;
+  --nav-item: var(--ink-2);
+  --nav-item-hover: #ebe6dc;
+  --nav-item-active-bg: #e6e0fa;
+  --nav-item-active-fg: #4a32b0;
+
+  /* Buttons */
+  --btn-primary-bg: #5b3fd0;
+  --btn-primary-fg: #ffffff;
+  --btn-primary-hover: #4e34bb;
+  --btn-secondary-bg: var(--surface-0);
+  --btn-secondary-border: var(--border);
+  --btn-secondary-fg: var(--ink);
+  --btn-ghost-fg: var(--ink-2);
+  --btn-ghost-hover: var(--surface-2);
+  --btn-danger-bg: #fbe9e7;
+  --btn-danger-fg: #c0352b;
+
+  /* Inputs, focus, cards */
+  --input-bg: var(--surface-0);
+  --input-border: var(--border);
+  --focus-ring: var(--brand);
+  --card-bg: var(--surface-1);
+  --card-border: var(--border);
+
+  /* Chips */
+  --chip-good-bg: #e3f2ea;
+  --chip-good-fg: #17733f;
+  --chip-warning-bg: #f6ead6;
+  --chip-warning-fg: #8a540c;
+
+  /* Player bar — always dark ("stage") */
+  --player-bg: #1c1a24;
+  --player-fg: #faf7f2;
+  --player-border: transparent;
+  --player-play: var(--brand);
+  --player-progress: #a593ff;
+  --player-track: #3a3746;
+
+  /* Tooltip & scrollbar */
+  --tooltip-bg: #1c1a24;
+  --tooltip-fg: #faf7f2;
+  --scrollbar-thumb: #d6d0c4;
+
+  /* Harmonic functions (max three colors, never a fourth) */
+  --fn-tonic: #2a78d6;
+  --fn-subdominant: #16a06f;
+  --fn-dominant: #e8622f;
+  --fn-highlight-opacity: 0.18;
+
+  /* Status */
+  --good: #17733f;
+  --warning: #8a540c;
+  --critical: #c0352b;
+
+  /* Practice heatmap (single violet hue) */
+  --heat-0: #ebe6dc;
+  --heat-1: #a593ee;
+  --heat-2: #8268e3;
+  --heat-3: #6248cf;
+  --heat-4: #432d96;
+
+  /* Elevation (light theme uses subtle shadows) */
+  --shadow-card: 0 1px 2px rgb(28 26 36 / 0.06), 0 1px 3px rgb(28 26 36 / 0.04);
+
+  /* Motion */
+  --dur-fast: 150ms;
+  --dur-base: 200ms;
+  --dur-slow: 250ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/*
+ * Dark theme. `data-theme` on <html> is always resolved to "light" or "dark"
+ * by src/lib/theme.ts (following the system unless the user picked one), and an
+ * inline script in index.html sets it before first paint to avoid a flash.
+ */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface-0: #17161d;
+  --surface-1: #1f1e27;
+  --surface-2: #292833;
+  --border: #34323f;
+  --ink: #ede9f6;
+  --ink-2: #b4b0c0;
+  --ink-muted: #8a8696;
+
+  --brand: #a593ff;
+  --on-brand: #17161d;
+  --accent-brass: #e2a54a;
+  --accent-brass-text: #e2a54a;
+
+  --nav-bg: #1b1a22;
+  --nav-item-hover: #26252f;
+  --nav-item-active-bg: #2e2850;
+  --nav-item-active-fg: #cfc4ff;
+
+  --btn-primary-bg: #a593ff;
+  --btn-primary-fg: #17161d;
+  --btn-primary-hover: #b6a8ff;
+  --btn-secondary-bg: var(--surface-1);
+  --btn-danger-bg: #3d1d1b;
+  --btn-danger-fg: #f0665a;
+
+  --input-bg: var(--surface-1);
+  --focus-ring: #a593ff;
+  --card-bg: #1f1e27;
+
+  --chip-good-bg: #173526;
+  --chip-good-fg: #3fbf7a;
+  --chip-warning-bg: #3a2c14;
+  --chip-warning-fg: #e2a54a;
+
+  --player-bg: #0f0e14;
+  --player-fg: #faf7f2;
+  --player-border: var(--border);
+  --player-play: #a593ff;
+  --player-progress: #a593ff;
+  --player-track: #34323f;
+
+  --tooltip-bg: #ede9f6;
+  --tooltip-fg: #17161d;
+  --scrollbar-thumb: #3a3846;
+
+  --fn-tonic: #3987e5;
+  --fn-subdominant: #199e70;
+  --fn-dominant: #d95926;
+  --fn-highlight-opacity: 0.28;
+
+  --good: #3fbf7a;
+  --warning: #e2a54a;
+  --critical: #f0665a;
+
+  --heat-0: #292833;
+  --heat-1: #4d3c9e;
+  --heat-2: #6852c8;
+  --heat-3: #8b76e6;
+  --heat-4: #bcaef7;
+
+  /* Dark elevation: surface swap, no shadow */
+  --shadow-card: none;
+}
