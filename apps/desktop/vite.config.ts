@@ -24,5 +24,7 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["src/**/*.test.ts"],
+    // Timing-sensitive / corpus checks run on their own (see package.json scripts).
+    exclude: ["src/**/*.bench.test.ts", "src/**/corpus.test.ts", "**/node_modules/**"],
   },
 });

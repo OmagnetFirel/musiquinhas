@@ -48,6 +48,11 @@ const MIGRATIONS: &[&str] = &[
         achieved_at TEXT NOT NULL
     );
     ",
+    // v2 — PDF imports: original document + reviewed MEI
+    r"
+    ALTER TABLE scores ADD COLUMN mei TEXT;
+    ALTER TABLE scores ADD COLUMN origin TEXT;
+    ",
 ];
 
 pub fn latest_version() -> u32 {

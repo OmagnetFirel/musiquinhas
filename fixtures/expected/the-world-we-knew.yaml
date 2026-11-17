@@ -1,0 +1,15 @@
+# The World We Knew — lead sheet em Em, MuseScore 4 (MuseJazz), 1 página
+file: the-world-we-knew.pdf
+kind: score
+pages: 1
+measures: 20
+staves: 1
+key_fifths: 1
+time_signatures: ["12/8"]
+tempo: null           # sem indicação de andamento
+repeats: false
+endings: false
+tuplets: false
+lyrics: true
+chord_symbols: 31     # Em7, B7(♭9), EΔ7(♯11), A13…
+notes: "12/8 em fonte jazz, cifras com extensões, marcas de ensaio A/B/C, dedilhados"

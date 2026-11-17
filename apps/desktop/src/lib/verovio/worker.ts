@@ -5,7 +5,7 @@
  */
 import createVerovioModule from "verovio/wasm";
 import { VerovioToolkit } from "verovio/esm";
-import type { RenderRequest, WorkerMessage } from "./protocol";
+import type { WorkerMessage, WorkerRequest } from "./protocol";
 
 declare const self: DedicatedWorkerGlobalScope;
 
@@ -24,13 +24,20 @@ const ready: Promise<VerovioToolkit> = createVerovioModule().then((mod) => {
   return tk;
 });
 
-let current = 0;
-
-self.onmessage = async (e: MessageEvent<RenderRequest>) => {
+self.onmessage = async (e: MessageEvent<WorkerRequest>) => {
   const req = e.data;
-  current = req.id;
   const tk = await ready;
-  if (req.id !== current) return; // superseded while waiting
+
+  if (req.type === "toMei") {
+    try {
+      tk.setOptions({ xmlIdSeed: 1, transpose: "" });
+      if (!tk.loadData(req.data)) throw new Error(tk.getLog() || "Falha ao ler a partitura");
+      post({ type: "mei", id: req.id, mei: tk.getMEI({ removeIds: false }) });
+    } catch (err) {
+      post({ type: "error", id: req.id, message: String(err) });
+    }
+    return;
+  }
 
   try {
     const t0 = performance.now();
@@ -56,7 +63,7 @@ self.onmessage = async (e: MessageEvent<RenderRequest>) => {
           : `${req.transpose}`
         : "",
     });
-    if (!tk.loadData(req.xml)) {
+    if (!tk.loadData(req.data)) {
       post({ type: "error", id: req.id, message: tk.getLog() || "Falha ao ler o MusicXML" });
       return;
     }
@@ -66,7 +73,6 @@ self.onmessage = async (e: MessageEvent<RenderRequest>) => {
 
     let tFirst = 0;
     for (let p = 1; p <= pageCount; p++) {
-      if (req.id !== current) return;
       post({ type: "page", id: req.id, page: p, svg: tk.renderToSVG(p, false) });
       if (p === 1) tFirst = performance.now();
     }

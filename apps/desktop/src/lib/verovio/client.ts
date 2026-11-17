@@ -1,4 +1,4 @@
-import type { RenderRequest, RenderTimings, WorkerMessage } from "./protocol";
+import type { RenderRequest, RenderTimings, ToMeiRequest, WorkerMessage } from "./protocol";
 import type { RawTimemapEntry } from "./timemap";
 
 export interface RenderCallbacks {
@@ -19,9 +19,11 @@ let version = "";
 const pending = new Map<
   number,
   {
+    channel: string;
     cb: RenderCallbacks;
     pages: string[];
     resolve: (r: RenderResult) => void;
+    resolveMei?: (mei: string) => void;
     reject: (e: Error) => void;
   }
 >();
@@ -50,6 +52,10 @@ function getWorker(): Worker {
         pending.delete(m.id);
         job.resolve({ pages: job.pages, midi: m.midi, timemap: m.timemap, timings: m.timings });
         break;
+      case "mei":
+        pending.delete(m.id);
+        job.resolveMei?.(m.mei);
+        break;
       case "error":
         pending.delete(m.id);
         job.reject(new Error(m.message));
@@ -68,18 +74,39 @@ export function verovioVersion(): string {
   return version;
 }
 
-/** Renders a score. A newer call supersedes older ones (they never resolve). */
+/**
+ * Renders a score. A newer call on the same `channel` (one per view) supersedes older ones,
+ * which reject with an AbortError.
+ */
 export function renderScore(
   req: Omit<RenderRequest, "id">,
   cb: RenderCallbacks = {},
+  channel = "player",
 ): Promise<RenderResult> {
   const id = nextId++;
   for (const [oldId, job] of pending) {
+    if (job.channel !== channel) continue;
     pending.delete(oldId);
     job.reject(new DOMException("superseded", "AbortError"));
   }
   return new Promise((resolve, reject) => {
-    pending.set(id, { cb, pages: [], resolve, reject });
+    pending.set(id, { channel, cb, pages: [], resolve, reject });
     getWorker().postMessage({ ...req, id } satisfies RenderRequest);
+  });
+}
+
+/** Converts MusicXML (or MEI) to Verovio MEI with stable ids, for editing. */
+export function toMei(data: string): Promise<string> {
+  const id = nextId++;
+  return new Promise((resolveMei, reject) => {
+    pending.set(id, {
+      channel: `mei-${id}`,
+      cb: {},
+      pages: [],
+      resolve: () => {},
+      resolveMei,
+      reject,
+    });
+    getWorker().postMessage({ type: "toMei", id, data } satisfies ToMeiRequest);
   });
 }

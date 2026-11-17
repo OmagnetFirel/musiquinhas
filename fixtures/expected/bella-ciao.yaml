@@ -1,0 +1,15 @@
+# Bella Ciao — lead sheet, vetorial, 1 página
+file: bella-ciao.pdf
+kind: score
+pages: 1
+measures: 10          # anacruse + 7 compassos + 1ª e 2ª casa
+staves: 1
+key_fifths: 0
+time_signatures: ["4/4"]
+tempo: null
+repeats: true
+endings: true
+tuplets: false
+lyrics: false
+chord_symbols: 9
+notes: "Anacruse, ritornelo com 1ª/2ª casa, cifras simples, dedilhados"

@@ -33,3 +33,8 @@ Thumbs.db
 !.vscode/extensions.json
 .idea/
 *.log
+
+# Native libraries fetched by scripts/fetch-pdfium.mjs
+/apps/desktop/src-tauri/resources/pdfium/*.dll
+/apps/desktop/src-tauri/resources/pdfium/*.so
+/apps/desktop/src-tauri/resources/pdfium/*.dylib

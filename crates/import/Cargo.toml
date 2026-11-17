@@ -11,6 +11,13 @@ zip.workspace = true
 quick-xml.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
+pdfium-render = { version = "0.9.5", default-features = false, features = ["pdfium_latest", "image_latest", "thread_safe"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+serde = { workspace = true }
+serde_json.workspace = true
+serde_yaml = "0.9"

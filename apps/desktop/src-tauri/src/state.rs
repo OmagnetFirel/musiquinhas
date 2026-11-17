@@ -1,7 +1,9 @@
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, OnceLock};
 
 use musiquinhas_audio::AudioEngine;
+use musiquinhas_import::pdf::PdfiumLib;
 use musiquinhas_storage::{migrations, SqliteScoreRepository};
 
 /// Process-wide state shared by commands.
@@ -15,12 +17,18 @@ pub struct AppState {
     pub soundfont: Option<PathBuf>,
     /// Last SoundFont load error, if any (shown in Settings).
     pub soundfont_error: Mutex<Option<String>>,
+    /// PDFium library location (bundled resource); `None` if missing.
+    pub pdfium: Option<PdfiumLib>,
+    pub jobs: crate::pdf_import::Jobs,
+    /// True while the optional OMR module is being installed.
+    pub installing: AtomicBool,
 }
 
 impl AppState {
     pub fn open(
         data_dir: &Path,
         soundfont: Option<PathBuf>,
+        pdfium: Option<PdfiumLib>,
     ) -> Result<Self, Box<dyn std::error::Error>> {
         std::fs::create_dir_all(data_dir)?;
         let conn = musiquinhas_storage::open(&data_dir.join("musiquinhas.db"))?;
@@ -32,6 +40,9 @@ impl AppState {
             audio: OnceLock::new(),
             soundfont,
             soundfont_error: Mutex::new(None),
+            pdfium,
+            jobs: Default::default(),
+            installing: AtomicBool::new(false),
         })
     }
 

@@ -100,11 +100,12 @@ class PlayerStore {
     return this.tick + (dt * this.bpm * this.ppq) / 60000;
   }
 
-  async open(id: string): Promise<void> {
-    if (this.score?.id === id) return;
+  async open(id: string, force = false): Promise<void> {
+    if (this.score?.id === id && !force) return;
     if (this.playing) await api.pause();
     this.score = await api.getScore(id);
     this.song = null;
+    this.parts = [];
     this.pages = [];
     this.timeline = null;
     this.tick = 0;
@@ -127,7 +128,7 @@ class PlayerStore {
     try {
       result = await renderScore(
         {
-          xml: score.musicxml,
+          data: score.mei ?? score.musicxml,
           pageWidth,
           scale: 40,
           // The MIDI must come from the untransposed score (the engine transposes audio).

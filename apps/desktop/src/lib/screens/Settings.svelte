@@ -1,5 +1,7 @@
 <script lang="ts">
   import Button from "../components/Button.svelte";
+  import OmrModuleCard from "../components/OmrModuleCard.svelte";
+  import { omr } from "../omr.svelte";
   import { t } from "../i18n";
   import { api, getAppInfo, hasBackend, type AppInfo, type AudioStatus } from "../ipc";
   import { player } from "../player.svelte";
@@ -15,6 +17,7 @@
 
   $effect(() => {
     void refresh();
+    void omr.init();
     // Latency is measured from live callbacks; refresh a few times while open.
     const timer = setInterval(() => void refresh(), 2000);
     return () => clearInterval(timer);
@@ -65,6 +68,16 @@
         {/if}
       </dd>
     </dl>
+  {/if}
+</section>
+
+<section class="mb-6">
+  <h2 class="mb-3 text-lg text-ink">{t("settings.modules")}</h2>
+  <OmrModuleCard />
+  {#if omr.status?.installed}
+    <Button variant="danger" class="mt-3" onclick={() => omr.uninstall()}
+      >{t("omr.uninstall")}</Button
+    >
   {/if}
 </section>
 

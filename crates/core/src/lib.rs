@@ -11,4 +11,4 @@ pub mod score;
 pub use entity::{EntityMeta, Id};
 pub use instrument::Instrument;
 pub use practice::{Milestone, MilestoneKind, PracticeSession};
-pub use score::{ChordChart, ReviewStatus, Score, ScoreSource};
+pub use score::{ChordChart, Origin, ReviewStatus, Score, ScoreSource};

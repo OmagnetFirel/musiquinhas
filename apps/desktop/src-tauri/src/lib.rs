@@ -3,6 +3,8 @@
 
 mod commands;
 mod events;
+mod modules;
+mod pdf_import;
 mod state;
 
 use std::path::PathBuf;
@@ -11,6 +13,18 @@ use tauri::path::BaseDirectory;
 use tauri::Manager;
 
 const SOUNDFONT: &str = "soundfonts/GeneralUser-GS.sf2";
+
+fn find_pdfium(app: &tauri::App) -> Option<musiquinhas_import::pdf::PdfiumLib> {
+    let bundled = app.path().resolve("pdfium", BaseDirectory::Resource).ok();
+    let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("resources")
+        .join("pdfium");
+    bundled
+        .into_iter()
+        .chain([dev])
+        .map(musiquinhas_import::pdf::PdfiumLib::new)
+        .find(|l| l.is_available())
+}
 
 fn find_soundfont(app: &tauri::App) -> Option<PathBuf> {
     let bundled = app.path().resolve(SOUNDFONT, BaseDirectory::Resource).ok();
@@ -25,7 +39,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
-            let state = state::AppState::open(&data_dir, find_soundfont(app))?;
+            let state = state::AppState::open(&data_dir, find_soundfont(app), find_pdfium(app))?;
             app.manage(state);
             events::spawn_position_emitter(app.handle().clone());
             Ok(())
@@ -50,6 +64,15 @@ pub fn run() {
             commands::player_set_metronome,
             commands::player_set_count_in,
             commands::audio_status,
+            pdf_import::pdf_inspect,
+            pdf_import::pdf_page_image,
+            pdf_import::score_original_image,
+            pdf_import::omr_status,
+            pdf_import::omr_install,
+            pdf_import::omr_uninstall,
+            pdf_import::pdf_import,
+            pdf_import::import_cancel,
+            pdf_import::score_save_review,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Musiquinhas");

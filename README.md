@@ -2,7 +2,7 @@
 
 App desktop **aberto e gratuito** que lê uma partitura em PDF e a toca em qualquer instrumento, acompanha você enquanto pratica e mostra a sua evolução. Funciona 100% offline.
 
-> Estado atual: **Fase 1 — Player de MusicXML.** Importe um `.musicxml`/`.mxl`, veja a partitura e toque em qualquer instrumento, com andamento, transposição, loop A–B e metrônomo.
+> Estado atual: **Fase 2 — PDF → partitura.** Importe um PDF (partitura, livro ou método), o app identifica o tipo, reconhece a partitura com o Audiveris (módulo opcional, baixado quando você pedir) e abre a revisão lado a lado com o original. MusicXML continua funcionando direto.
 
 ## Princípios
 
@@ -20,7 +20,7 @@ Pré-requisitos:
 
 ```bash
 pnpm install
-pnpm fetch:soundfont   # baixa o SoundFont padrão (32 MB, uma vez)
+pnpm fetch:resources   # SoundFont (32 MB) e PDFium (4 MB), uma vez
 pnpm tauri dev
 ```
 

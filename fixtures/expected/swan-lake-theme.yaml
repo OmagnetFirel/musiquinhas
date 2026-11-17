@@ -1,0 +1,18 @@
+# Swan Lake Theme — MuseScore 2, vetorial, 2 páginas
+file: swan-lake-theme.pdf
+kind: score
+pages: 2
+measures: 59
+staves: 2
+key_fifths: 2
+time_signatures: ["4/4", "3/4", "4/4"]   # 3/4 no c. 33, volta a 4/4 no c. 46
+tempo: 80             # ♩ = 80 (teste obrigatório)
+tempo_required: true
+tempo_changes: 3      # ♩=80 → ♪=90 → ♩=80
+repeats: false
+endings: false
+tuplets: false
+lyrics: false
+chord_symbols: 0
+octave_shift: true    # 8va no final
+notes: "Fontes antigas (MScore/Bravura); mudança de andamento e de compasso"

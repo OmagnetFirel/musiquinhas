@@ -95,6 +95,8 @@ pub fn import_score(path: String, state: State<'_, AppState>) -> CmdResult<Impor
         source: ScoreSource::MusicXml,
         file_hash: hash,
         musicxml: doc.xml,
+        mei: None,
+        origin: None,
         // MusicXML is a faithful source: nothing to review (unlike OMR output).
         review_status: ReviewStatus::Reviewed,
     };
@@ -122,6 +124,8 @@ pub struct ScoreDetail {
     #[serde(flatten)]
     summary: ScoreSummary,
     musicxml: String,
+    mei: Option<String>,
+    origin: Option<musiquinhas_core::Origin>,
 }
 
 #[tauri::command]
@@ -135,6 +139,8 @@ pub fn get_score(id: Id, state: State<'_, AppState>) -> CmdResult<ScoreDetail> {
     Ok(ScoreDetail {
         summary: (&s).into(),
         musicxml: s.musicxml,
+        mei: s.mei,
+        origin: s.origin,
     })
 }
 

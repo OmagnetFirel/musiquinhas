@@ -1,8 +1,10 @@
 import type { RawTimemapEntry } from "./timemap";
 
 export interface RenderRequest {
+  type?: "render";
   id: number;
-  xml: string;
+  /** MusicXML or MEI (Verovio detects the format). */
+  data: string;
   pageWidth: number;
   scale: number;
   /** Semitones; affects the engraving (key signature, spelling). */
@@ -17,7 +19,16 @@ export interface RenderTimings {
   totalMs: number;
 }
 
+export interface ToMeiRequest {
+  type: "toMei";
+  id: number;
+  data: string;
+}
+
+export type WorkerRequest = RenderRequest | ToMeiRequest;
+
 export type WorkerMessage =
+  | { type: "mei"; id: number; mei: string }
   | { type: "ready"; version: string }
   | { type: "layout"; id: number; pageCount: number }
   | { type: "page"; id: number; page: number; svg: string }

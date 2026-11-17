@@ -1,7 +1,11 @@
 //! Import pipelines.
 //! Phase 1: MusicXML / MXL. PDF -> OMR (phase 2) and OCR (phase 3) follow.
 
+pub mod analyze;
+pub mod classify;
 pub mod musicxml;
+pub mod omr;
+pub mod pdf;
 pub mod sniff;
 
 use thiserror::Error;
@@ -18,6 +22,12 @@ pub enum ImportError {
     InvalidXml(String),
     #[error("texto com codificação inválida")]
     Encoding,
+    #[error("erro ao ler o PDF: {0}")]
+    Pdf(String),
+    #[error("reconhecimento falhou: {0}")]
+    Omr(String),
+    #[error("importação cancelada")]
+    Cancelled,
 }
 
 pub type Result<T> = std::result::Result<T, ImportError>;

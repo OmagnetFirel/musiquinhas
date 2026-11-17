@@ -12,7 +12,7 @@ export interface NavEntry {
 
 export const NAV: NavEntry[] = [
   { id: "library", label: "nav.library", phase: 1 },
-  { id: "import", label: "nav.import", phase: 1 },
+  { id: "import", label: "nav.import", phase: 2 },
   { id: "review", label: "nav.review", phase: 2 },
   { id: "player", label: "nav.player", phase: 1 },
   { id: "practice", label: "nav.practice", phase: 4 },
@@ -22,4 +22,10 @@ export const NAV: NavEntry[] = [
 ];
 
 /** Screens implemented so far (others show a "coming in phase N" placeholder). */
-export const READY: ReadonlySet<ScreenId> = new Set(["library", "import", "player", "settings"]);
+export const READY: ReadonlySet<ScreenId> = new Set([
+  "library",
+  "import",
+  "review",
+  "player",
+  "settings",
+]);

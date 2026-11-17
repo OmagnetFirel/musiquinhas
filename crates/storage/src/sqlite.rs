@@ -41,7 +41,7 @@ impl SqliteScoreRepository {
 }
 
 const COLUMNS: &str = "id, created_at, updated_at, deleted_at, title, composer, source, \
-                       file_hash, musicxml, review_status";
+                       file_hash, musicxml, review_status, mei, origin";
 
 fn source_str(s: ScoreSource) -> &'static str {
     match s {
@@ -75,6 +75,12 @@ fn parse_review(s: &str) -> Result<ReviewStatus> {
     })
 }
 
+fn origin_json(s: &Score) -> Option<String> {
+    s.origin
+        .as_ref()
+        .and_then(|o| serde_json::to_string(o).ok())
+}
+
 fn invalid(column: &'static str, value: &str) -> StorageError {
     StorageError::InvalidValue {
         column,
@@ -99,6 +105,8 @@ struct RawScore {
     file_hash: String,
     musicxml: String,
     review_status: String,
+    mei: Option<String>,
+    origin: Option<String>,
 }
 
 impl RawScore {
@@ -114,6 +122,8 @@ impl RawScore {
             file_hash: r.get(7)?,
             musicxml: r.get(8)?,
             review_status: r.get(9)?,
+            mei: r.get(10)?,
+            origin: r.get(11)?,
         })
     }
 
@@ -134,6 +144,12 @@ impl RawScore {
             source: parse_source(&self.source)?,
             file_hash: self.file_hash,
             musicxml: self.musicxml,
+            mei: self.mei,
+            origin: self
+                .origin
+                .as_deref()
+                .map(|o| serde_json::from_str(o).map_err(|_| invalid("origin", o)))
+                .transpose()?,
             review_status: parse_review(&self.review_status)?,
         })
     }
@@ -151,7 +167,7 @@ impl ScoreRepository for SqliteScoreRepository {
     fn insert(&self, s: &Score) -> Result<()> {
         self.with(|c| {
             c.execute(
-                &format!("INSERT INTO scores ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)"),
+                &format!("INSERT INTO scores ({COLUMNS}) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)"),
                 params![
                     s.meta.id.to_string(),
                     s.meta
@@ -169,6 +185,8 @@ impl ScoreRepository for SqliteScoreRepository {
                     s.file_hash,
                     s.musicxml,
                     review_str(s.review_status),
+                    s.mei,
+                    origin_json(s),
                 ],
             )?;
             Ok(())
@@ -179,7 +197,7 @@ impl ScoreRepository for SqliteScoreRepository {
         self.with(|c| {
             c.execute(
                 "UPDATE scores SET updated_at=?2, deleted_at=?3, title=?4, composer=?5, \
-                 source=?6, file_hash=?7, musicxml=?8, review_status=?9 WHERE id=?1",
+                 source=?6, file_hash=?7, musicxml=?8, review_status=?9, mei=?10, origin=?11 \n                 WHERE id=?1",
                 params![
                     s.meta.id.to_string(),
                     s.meta
@@ -194,6 +212,8 @@ impl ScoreRepository for SqliteScoreRepository {
                     s.file_hash,
                     s.musicxml,
                     review_str(s.review_status),
+                    s.mei,
+                    origin_json(s),
                 ],
             )?;
             Ok(())
@@ -235,6 +255,8 @@ mod tests {
             source: ScoreSource::MusicXml,
             file_hash: format!("hash-{title}"),
             musicxml: "<score-partwise/>".into(),
+            mei: None,
+            origin: None,
             review_status: ReviewStatus::NeedsReview,
         }
     }

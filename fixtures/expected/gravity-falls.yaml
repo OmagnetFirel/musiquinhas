@@ -1,0 +1,15 @@
+# Gravity Falls (easy) — MuseScore 4, vetorial, 2 páginas
+file: gravity-falls.pdf
+kind: score
+pages: 2
+measures: 27
+staves: 2
+key_fifths: -1
+time_signatures: ["4/4"]
+tempo: 165            # "♩ = 165 ish, it's whatever"
+repeats: false
+endings: false
+tuplets: false
+lyrics: false
+chord_symbols: 0      # "ré, fá, sib, dó, lá" são cifras latinas em texto: nunca notas
+notes: "Armadura com bemol; textos latinos sob a pauta; 8va no último compasso"

@@ -1,0 +1,15 @@
+# Welcome to Duloc (Shrek) — MuseScore 4, vetorial, 1 página
+file: welcome-to-duloc.pdf
+kind: score
+pages: 1
+measures: 16
+staves: 2
+key_fifths: 1
+time_signatures: ["4/4", "5/4", "4/4"]   # 5/4 no c. 11
+tempo: 110
+repeats: false
+endings: false
+tuplets: false
+lyrics: true
+chord_symbols: 0
+notes: "Letra sob a pauta, dedilhados"

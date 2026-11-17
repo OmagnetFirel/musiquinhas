@@ -38,7 +38,8 @@
     ],
     "resources": {
       "resources/soundfonts/GeneralUser-GS.sf2": "soundfonts/GeneralUser-GS.sf2",
-      "resources/soundfonts/GeneralUser-GS-LICENSE.txt": "soundfonts/GeneralUser-GS-LICENSE.txt"
+      "resources/soundfonts/GeneralUser-GS-LICENSE.txt": "soundfonts/GeneralUser-GS-LICENSE.txt",
+      "resources/pdfium/*": "pdfium/"
     }
   }
 }

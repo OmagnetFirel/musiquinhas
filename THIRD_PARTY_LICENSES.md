@@ -34,6 +34,10 @@ Componentes **empacotados** no app (vão para o instalador). Dependências apena
 | sha2 | MIT / Apache-2.0 | hash dos arquivos importados |
 | base64 | MIT / Apache-2.0 | transporte do MIDI |
 | tauri-plugin-dialog | MIT / Apache-2.0 | janela de abrir arquivo |
+| pdfium-render | MIT / Apache-2.0 | acesso ao PDFium |
+| image | MIT / Apache-2.0 | PNG das páginas |
+| ureq (+ rustls, webpki-roots) | MIT / Apache-2.0 (rustls), MPL-2.0 / CDLA-Permissive-2.0 (certificados) | download do módulo opcional |
+| PDFium (binário chromium/8125, bblanchon/pdfium-binaries) | Apache-2.0 / BSD-3-Clause | renderização de PDF (texto em `pdfium/PDFIUM-LICENSE.txt`) |
 
 ## Conteúdo
 
@@ -49,6 +53,11 @@ A lista completa de crates transitivas será gerada com `cargo about` na Fase 7.
 |---|---|---|---|
 | ECharts | Apache-2.0 | 5 | |
 | pitch-detection | MIT | 4 | |
-| PDFium (pdfium-render) | Apache-2.0 / BSD | 2 | binário empacotado |
-| Audiveris | AGPL-3.0 | 2 | módulo opcional, processo separado |
-| Tesseract | Apache-2.0 | 2–3 | módulo opcional |
+| Tesseract (OCR de cifras) | Apache-2.0 | 3 | módulo opcional |
+
+## Módulos opcionais (baixados pelo usuário, não vão no instalador)
+
+| Componente | Licença | Observação |
+|---|---|---|
+| Audiveris 5.11.0 (com runtime Java do próprio pacote) | AGPL-3.0 (Java: GPL-2.0 com Classpath Exception) | processo separado, baixado do release oficial com SHA-256 fixo |
+| tessdata `eng.traineddata` | Apache-2.0 | modelo legacy do Tesseract usado pelo Audiveris |

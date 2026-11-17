@@ -6,7 +6,9 @@
   import { t } from "../i18n";
   import { library } from "../library.svelte";
   import { player } from "../player.svelte";
+  import { review } from "../review.svelte";
   import { router } from "../router.svelte";
+  import type { ScoreSummary } from "../ipc";
 
   $effect(() => {
     void library.refresh();
@@ -17,9 +19,16 @@
     await player.open(id);
   }
 
-  async function importAndOpen(): Promise<void> {
-    const id = await library.pickAndImport();
-    if (id) await openScore(id);
+  // OMR results open in the review screen until someone marks them as reviewed.
+  async function openCard(s: ScoreSummary): Promise<void> {
+    if (s.reviewStatus === "needs_review") {
+      router.go("review");
+      await review.open(s.id);
+    } else await openScore(s.id);
+  }
+
+  function importAndOpen(): void {
+    router.go("import");
   }
 </script>
 
@@ -55,7 +64,7 @@
         <button
           type="button"
           class="flex w-full flex-col items-start gap-1 p-4 text-left"
-          onclick={() => openScore(s.id)}
+          onclick={() => openCard(s)}
         >
           <span class="flex w-full items-start justify-between gap-2">
             <span class="font-display text-lg leading-tight font-semibold text-ink">{s.title}</span>

@@ -5,6 +5,7 @@
   import Import from "./lib/screens/Import.svelte";
   import Player from "./lib/screens/Player.svelte";
   import Settings from "./lib/screens/Settings.svelte";
+  import Review from "./lib/screens/Review.svelte";
   import Placeholder from "./lib/screens/Placeholder.svelte";
   import { NAV } from "./lib/nav";
   import { router } from "./lib/router.svelte";
@@ -18,7 +19,7 @@
   });
 
   const entry = $derived(NAV.find((n) => n.id === router.current) ?? NAV[0]!);
-  const wide = $derived(router.current === "player");
+  const wide = $derived(router.current === "player" || router.current === "review");
 </script>
 
 <div class="flex h-full flex-col">
@@ -32,6 +33,8 @@
           <Library />
         {:else if router.current === "import"}
           <Import />
+        {:else if router.current === "review"}
+          <Review />
         {:else if router.current === "settings"}
           <Settings />
         {:else if router.current !== "player"}

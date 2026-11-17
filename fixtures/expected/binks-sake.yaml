@@ -1,0 +1,16 @@
+# Binks' Sake (One Piece) — MuseScore 4, vetorial, 1 página
+file: binks-sake.pdf
+kind: score
+pages: 1
+measures: 20
+staves: 2
+key_fifths: 0
+time_signatures: ["4/4"]
+tempo: 115            # ♩ = 115 (teste obrigatório: o OCR legacy precisa ler)
+tempo_required: true
+repeats: true
+endings: true         # 1ª e 2ª casa
+tuplets: true
+lyrics: false
+chord_symbols: 0
+notes: "Ritornelo com 1ª/2ª casa, tercinas"
