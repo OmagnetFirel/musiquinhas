@@ -14,6 +14,7 @@
   import { OMR_STEP_LABEL, STAGE_LABEL, omr, type Region } from "../omr.svelte";
   import { player } from "../player.svelte";
   import { review } from "../review.svelte";
+  import { chartStore } from "../chart.svelte";
   import { router } from "../router.svelte";
 
   let dragging = $state(false);
@@ -88,11 +89,16 @@
 
   function convert(): void {
     const whole = omr.kind === "score";
-    void omr.start(whole ? null : page, whole ? null : region, async (id, duplicate) => {
+    void omr.start(whole ? null : page, whole ? null : region, async (id, duplicate, kind) => {
       if (duplicate) library.message = { kind: "warning", text: t("pdf.duplicate") };
       await library.refresh();
-      router.go("review");
-      await review.open(id);
+      if (kind === "chart") {
+        router.go("chart");
+        await chartStore.open(id);
+      } else {
+        router.go("review");
+        await review.open(id);
+      }
     });
   }
 
@@ -101,11 +107,10 @@
     { id: "book", label: t("pdf.kind.book") },
     { id: "chord_chart", label: t("pdf.kind.chord_chart") },
   ];
-  const canConvert = $derived(
-    !!omr.status?.installed &&
-      !running &&
-      (omr.kind === "score" || (omr.kind === "book" && page !== null)),
+  const ready = $derived(
+    !!omr.status?.installed && (omr.kind !== "chord_chart" || !!omr.status.ocrReady),
   );
+  const canConvert = $derived(ready && !running && (omr.kind !== "book" || page !== null));
 </script>
 
 <header class="mb-8">
@@ -178,14 +183,11 @@
   </section>
 
   {#if omr.inspection}
-    {#if omr.kind === "chord_chart"}
-      <p
-        class="rounded-card border border-border bg-card-bg px-5 py-4 text-sm text-ink-2 shadow-card"
-      >
-        {t("pdf.chordChartSoon")}
-      </p>
-    {:else}
-      {#if !omr.status?.installed}
+    {#if omr.kind === "chord_chart" && ready && !running}
+      <p class="mb-4 text-sm text-ink-2">{t("pdf.chordChartHint")}</p>
+    {/if}
+    {#if omr.status}
+      {#if !ready}
         <div class="mb-6"><OmrModuleCard primary /></div>
       {/if}
 
@@ -246,14 +248,16 @@
             <Button variant="ghost" onclick={() => omr.cancel()}>{t("pdf.cancel")}</Button>
           </div>
         </section>
-      {:else if omr.status?.installed}
+      {:else if ready}
         <div class="flex items-center gap-3">
           <Button variant="primary" disabled={!canConvert} onclick={convert}>
-            {omr.kind === "book"
-              ? region
-                ? t("pdf.convertRegion")
-                : t("pdf.convertPage")
-              : t("pdf.convert")}
+            {omr.kind === "chord_chart"
+              ? t("pdf.convertChart")
+              : omr.kind === "book"
+                ? region
+                  ? t("pdf.convertRegion")
+                  : t("pdf.convertPage")
+                : t("pdf.convert")}
           </Button>
           {#if omr.kind === "book" && page === null}
             <span class="text-sm text-ink-muted">{t("pdf.pickFirst")}</span>

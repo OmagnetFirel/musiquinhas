@@ -144,6 +144,26 @@ impl Song {
             }
         }
 
+        Self::assemble(
+            u32::from(file.ppq),
+            events,
+            tracks,
+            tempo_map,
+            meters,
+            end_tick,
+        )
+    }
+
+    /// Builds a song from already-made events (accompaniment generator, merged tracks).
+    /// Sorts events, normalizes the tempo and meter maps and precomputes clicks.
+    pub fn assemble(
+        ppq: u32,
+        mut events: Vec<SongEvent>,
+        tracks: Vec<TrackInfo>,
+        mut tempo_map: Vec<TempoChange>,
+        mut meters: Vec<MeterChange>,
+        end_tick: u64,
+    ) -> Self {
         // Stable sort: at equal ticks keep NoteOff before NoteOn (re-struck notes),
         // and Program/Control before notes.
         let rank = |k: &SongEventKind| match k {
@@ -188,7 +208,6 @@ impl Song {
             );
         }
 
-        let ppq = u32::from(file.ppq);
         let clicks = build_clicks(&meters, ppq, end_tick);
         Self {
             ppq,

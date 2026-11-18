@@ -9,6 +9,7 @@
   import { review } from "../review.svelte";
   import { router } from "../router.svelte";
   import type { ScoreSummary } from "../ipc";
+  import { chartStore } from "../chart.svelte";
 
   $effect(() => {
     void library.refresh();
@@ -27,6 +28,48 @@
     } else await openScore(s.id);
   }
 
+  interface Item {
+    kind: "score" | "chart";
+    id: string;
+    title: string;
+    composer: string | null;
+    reviewed: boolean;
+    label: string;
+    updatedAt: string;
+    score?: ScoreSummary;
+  }
+
+  const items = $derived<Item[]>(
+    [
+      ...library.scores.map((s) => ({
+        kind: "score" as const,
+        id: s.id,
+        title: s.title,
+        composer: s.composer,
+        reviewed: s.reviewStatus === "reviewed",
+        label: s.source === "music_xml" ? "MusicXML" : "PDF",
+        updatedAt: s.updatedAt,
+        score: s,
+      })),
+      ...library.charts.map((c) => ({
+        kind: "chart" as const,
+        id: c.id,
+        title: c.title,
+        composer: c.composer,
+        reviewed: c.reviewStatus === "reviewed",
+        label: t("library.chart"),
+        updatedAt: c.updatedAt,
+      })),
+    ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+  );
+
+  async function openItem(i: Item): Promise<void> {
+    if (i.kind === "chart") {
+      router.go("chart");
+      await chartStore.open(i.id);
+    } else if (i.score) await openCard(i.score);
+  }
+
   function importAndOpen(): void {
     router.go("import");
   }
@@ -42,7 +85,7 @@
 
 <Notice />
 
-{#if library.scores.length === 0}
+{#if items.length === 0}
   <section
     class="grid place-items-center rounded-card border border-dashed border-border bg-card-bg px-6 py-16 text-center shadow-card"
   >
@@ -54,24 +97,24 @@
   </section>
 {:else}
   <p class="tabular mb-3 text-xs text-ink-muted">
-    {t("library.count", { n: library.scores.length })}
+    {t("library.count", { n: items.length })}
   </p>
   <ul class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-4">
-    {#each library.scores as s (s.id)}
+    {#each items as s (s.kind + s.id)}
       <li
         class="group relative rounded-card border border-card-border bg-card-bg shadow-card transition-colors duration-fast ease-out hover:bg-surface-2"
       >
         <button
           type="button"
           class="flex w-full flex-col items-start gap-1 p-4 text-left"
-          onclick={() => openCard(s)}
+          onclick={() => openItem(s)}
         >
           <span class="flex w-full items-start justify-between gap-2">
             <span class="font-display text-lg leading-tight font-semibold text-ink">{s.title}</span>
           </span>
           <span class="text-sm text-ink-2">{s.composer ?? t("library.unknownComposer")}</span>
           <span class="mt-3 flex gap-2">
-            {#if s.reviewStatus === "reviewed"}
+            {#if s.reviewed}
               <span
                 class="rounded-pill bg-chip-good-bg px-2.5 py-0.5 text-xs font-medium text-chip-good-fg"
                 >✓ {t("library.reviewed")}</span
@@ -83,7 +126,7 @@
               >
             {/if}
             <span class="rounded-pill bg-surface-2 px-2.5 py-0.5 text-xs text-ink-2">
-              {s.source === "music_xml" ? "MusicXML" : s.source === "pdf" ? "PDF" : "Cifra"}
+              {s.label}
             </span>
           </span>
         </button>
@@ -92,7 +135,7 @@
           class="absolute top-3 right-3 grid h-8 w-8 place-items-center rounded-input text-ink-muted opacity-0 transition-opacity duration-fast group-hover:opacity-100 hover:bg-btn-danger-bg hover:text-btn-danger-fg focus-visible:opacity-100"
           title={t("library.remove")}
           aria-label={t("library.removeNamed", { title: s.title })}
-          onclick={() => library.remove(s.id)}
+          onclick={() => (s.kind === "chart" ? library.removeChart(s.id) : library.remove(s.id))}
         >
           <IconTrash size={16} stroke={1.75} />
         </button>

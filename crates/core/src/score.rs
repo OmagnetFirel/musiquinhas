@@ -70,17 +70,36 @@ impl Origin {
     }
 }
 
-/// A chord chart (chords over lyrics, no rhythm in the source).
-/// Fleshed out in phase 3; defined now so storage has a stable shape.
+/// A chord chart (chords over lyrics, no rhythm in the source). The user defines tempo,
+/// meter and each chord's length; the app plays an accompaniment pattern.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChordChart {
     pub meta: EntityMeta,
     pub title: String,
+    pub composer: Option<String>,
+    /// Key as a chord symbol of the tonic (`C`, `Am`), used for harmonic functions.
     pub key: Option<String>,
     pub bpm: u16,
     /// Time signature as (beats, beat unit), e.g. (4, 4).
     pub time_signature: (u8, u8),
+    /// Accompaniment pattern id (`block`, `arpeggio`, `strum`, `baiao`).
+    pub pattern: String,
+    /// GM program of the accompaniment instrument.
+    pub program: u8,
+    pub file_hash: String,
+    pub origin: Option<Origin>,
+    pub review_status: ReviewStatus,
     pub sections: Vec<ChordSection>,
+}
+
+impl ChordChart {
+    /// All chords in playing order.
+    pub fn chords(&self) -> impl Iterator<Item = &PlacedChord> {
+        self.sections
+            .iter()
+            .flat_map(|s| s.lines.iter())
+            .flat_map(|l| l.chords.iter())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -91,6 +110,7 @@ pub struct ChordSection {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChordLine {
+    /// Lyrics as laid out in the source (monospaced columns), chords anchor to them.
     pub lyrics: String,
     pub chords: Vec<PlacedChord>,
 }
@@ -98,10 +118,14 @@ pub struct ChordLine {
 /// A chord anchored at a character offset of the lyric line.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PlacedChord {
+    /// Normalized symbol (or the raw text when it could not be understood).
     pub symbol: String,
     pub char_offset: usize,
     /// Duration in beats, defined by the user.
     pub beats: f32,
+    /// True when OCR text could not be parsed as a chord (shown for review).
+    #[serde(default)]
+    pub unknown: bool,
 }
 
 #[cfg(test)]

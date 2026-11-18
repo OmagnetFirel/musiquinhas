@@ -1,6 +1,8 @@
 <script lang="ts">
   import Button from "../components/Button.svelte";
   import OmrModuleCard from "../components/OmrModuleCard.svelte";
+  import Toggle from "../components/Toggle.svelte";
+  import { settings } from "../settings.svelte";
   import { omr } from "../omr.svelte";
   import { t } from "../i18n";
   import { api, getAppInfo, hasBackend, type AppInfo, type AudioStatus } from "../ipc";
@@ -69,6 +71,17 @@
       </dd>
     </dl>
   {/if}
+</section>
+
+<section class="mb-6 rounded-card border border-border bg-card-bg p-5 shadow-card">
+  <h2 class="mb-3 text-lg text-ink">{t("settings.appearance")}</h2>
+  <Toggle
+    pressed={settings.functionColors}
+    onclick={() => settings.setFunctionColors(!settings.functionColors)}
+  >
+    {t("settings.functionColors")}
+  </Toggle>
+  <p class="mt-2 text-xs text-ink-muted">{t("settings.functionColorsHint")}</p>
 </section>
 
 <section class="mb-6">

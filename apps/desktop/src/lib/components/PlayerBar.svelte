@@ -137,12 +137,12 @@
   <button
     type="button"
     class="w-56 truncate text-right text-sm opacity-80 hover:opacity-100"
-    onclick={() => router.go("player")}
+    onclick={() => router.go(player.mode === "chart" ? "chart" : "player")}
   >
     {#if player.countingIn}
       {t("player.countingIn")}
     {:else}
-      {player.score?.title ?? t("player.noScore")}
+      {player.title ?? t("player.noScore")}
     {/if}
   </button>
 </footer>

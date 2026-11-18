@@ -37,3 +37,29 @@ describe.skipIf(files.length === 0)("OMR results play end to end", () => {
     expect(tm.at(-1)!.tstamp).toBeGreaterThan(5000); // more than a few seconds of music
   });
 });
+
+describe.skipIf(!files.some((f) => /bella|world/.test(f)))(
+  "lead sheets feed the accompaniment",
+  () => {
+    it.each(files.filter((f) => /bella|world/.test(f)))("%s", { timeout: 60_000 }, async (file) => {
+      const { DOMParser } = await import("linkedom");
+      (globalThis as Record<string, unknown>).DOMParser ??= DOMParser;
+      const { leadSheetHarmony } = await import("../music/chords");
+      const tk = new VerovioToolkit(await createVerovioModule());
+      tk.setOptions({ xmlIdSeed: 1 });
+      const bytes = readFileSync(new URL(file, dir));
+      tk.loadZipDataBuffer(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length));
+      const events = leadSheetHarmony(
+        tk.getMEI(),
+        tk.renderToTimemap({ includeMeasures: true }),
+        120,
+      );
+      console.log(file, events.map((e) => e.symbol).join(" "));
+      expect(events.length).toBeGreaterThan(2);
+      // Contiguous, increasing timeline.
+      for (let i = 1; i < events.length; i++) {
+        expect(events[i]!.tick).toBe(events[i - 1]!.tick + events[i - 1]!.ticks);
+      }
+    });
+  },
+);

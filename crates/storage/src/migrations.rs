@@ -53,6 +53,19 @@ const MIGRATIONS: &[&str] = &[
     ALTER TABLE scores ADD COLUMN mei TEXT;
     ALTER TABLE scores ADD COLUMN origin TEXT;
     ",
+    // v3 — chord charts (document stored as JSON; indexed columns for queries)
+    r"
+    CREATE TABLE chord_charts (
+        id         TEXT PRIMARY KEY,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        title      TEXT NOT NULL,
+        file_hash  TEXT NOT NULL,
+        data       TEXT NOT NULL
+    );
+    CREATE INDEX chord_charts_file_hash ON chord_charts(file_hash);
+    ",
 ];
 
 pub fn latest_version() -> u32 {

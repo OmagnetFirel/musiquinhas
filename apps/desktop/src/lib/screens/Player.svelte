@@ -14,6 +14,7 @@
   import { player, SPEED_MAX, SPEED_MIN, TRANSPOSE_RANGE } from "../player.svelte";
   import { router } from "../router.svelte";
   import { t } from "../i18n";
+  import { PATTERNS } from "../chart.svelte";
 
   const speedPct = $derived(Math.round(player.speed * 100));
   const bpm = $derived(Math.round(player.bpm));
@@ -219,6 +220,45 @@
           </li>
         {/each}
       </ul>
+
+      {#if player.harmony.length}
+        <div class="mt-5 border-t border-border pt-4">
+          <Toggle
+            pressed={player.accompaniment}
+            onclick={() => player.setAccompaniment(!player.accompaniment)}
+          >
+            {t("player.accompaniment")}
+          </Toggle>
+          <p class="mt-2 text-xs text-ink-muted">
+            {t("player.accompanimentHint", { n: player.harmony.length })}
+          </p>
+          {#if player.accompaniment}
+            <select
+              class="mt-3 h-9 w-full rounded-input border border-input-border bg-input-bg px-2 text-sm text-ink"
+              value={player.accompPattern}
+              onchange={(e) => player.setAccompaniment(true, e.currentTarget.value)}
+              aria-label={t("chart.pattern")}
+            >
+              {#each PATTERNS as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+            </select>
+            <select
+              class="mt-2 h-9 w-full rounded-input border border-input-border bg-input-bg px-2 text-sm text-ink"
+              value={player.accompProgram}
+              onchange={(e) =>
+                player.setAccompaniment(true, undefined, Number(e.currentTarget.value))}
+              aria-label={t("chart.instrument")}
+            >
+              {#each INSTRUMENT_GROUPS as group (group)}
+                <optgroup label={group}>
+                  {#each INSTRUMENTS.filter((x) => x.group === group) as inst (inst.program)}
+                    <option value={inst.program}>{inst.name}</option>
+                  {/each}
+                </optgroup>
+              {/each}
+            </select>
+          {/if}
+        </div>
+      {/if}
     </aside>
   </div>
 {/if}

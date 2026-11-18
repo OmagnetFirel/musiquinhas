@@ -141,6 +141,45 @@ function twinkleRepeats() {
   return scoreXml({ title: "Brilha, brilha, estrelinha", composer: "Tradicional", parts: [{ name: "Piano", program: 0, measures }] });
 }
 
+// ---- Lead sheet: Ode to Joy melody + chord symbols (<harmony>) ----------------------------
+const HARMONY_KIND = {
+  C: ["C", "major"],
+  G: ["G", "major"],
+  G7: ["G", "dominant"],
+  F: ["F", "major"],
+};
+function harmony(sym) {
+  const [step, kind] = HARMONY_KIND[sym];
+  return `<harmony><root><root-step>${step}</root-step></root><kind>${kind}</kind></harmony>`;
+}
+function odeLeadSheet() {
+  const measures = ODE.map((m, i) => {
+    const chords = HARM[i].split(" ").map((c) => (c === "G" && i % 4 === 3 ? "G7" : c));
+    let body;
+    if (chords.length === 2) {
+      // Second chord on beat 3: split the melody at half of the bar.
+      const first = [];
+      const second = [];
+      let acc = 0;
+      for (const t of m.trim().split(/\s+/)) {
+        (acc < 4 ? first : second).push(t);
+        acc += Number(t.split(":")[1]);
+      }
+      body = harmony(chords[0]) + bar(first.join(" ")) + harmony(chords[1]) + bar(second.join(" "));
+    } else {
+      body = harmony(chords[0]) + bar(m);
+    }
+    return (i === 0 ? attrs({ clefs: ["G"] }) + tempo(100) : "") + body;
+  });
+  measures[measures.length - 1] += `<barline location="right"><bar-style>light-heavy</bar-style></barline>`;
+  return scoreXml({
+    title: "Ode à Alegria (lead sheet)",
+    composer: "Ludwig van Beethoven",
+    parts: [{ name: "Melodia", program: 73, measures }],
+  });
+}
+
 writeFileSync(join(here, "ode-to-joy.musicxml"), odeToJoy());
+writeFileSync(join(here, "ode-lead-sheet.musicxml"), odeLeadSheet());
 writeFileSync(join(here, "twinkle-repeats.musicxml"), twinkleRepeats());
 console.log("ok");

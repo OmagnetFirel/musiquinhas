@@ -51,8 +51,19 @@
             ></div>
           </div>
         </div>
-      {:else if omr.status?.installed}
+      {:else if omr.status?.installed && omr.status.ocrReady}
         <p class="mt-3 text-sm text-good">✓ {t("omr.installed", { v: omr.status.version })}</p>
+      {:else if omr.status?.installed}
+        <p class="mt-2 text-sm text-ink-2">
+          {t("omr.needsUpdate", { mb: formatMB(omr.status.downloadBytes) })}
+        </p>
+        <Button
+          variant={primary ? "primary" : "secondary"}
+          class="mt-3"
+          onclick={() => omr.install()}
+        >
+          {t("omr.update")}
+        </Button>
       {:else if omr.status}
         <p class="mt-2 text-xs text-ink-muted">
           {t("omr.size", { mb: formatMB(omr.status.downloadBytes) })}

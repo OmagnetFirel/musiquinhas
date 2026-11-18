@@ -53,11 +53,11 @@ A lista completa de crates transitivas será gerada com `cargo about` na Fase 7.
 |---|---|---|---|
 | ECharts | Apache-2.0 | 5 | |
 | pitch-detection | MIT | 4 | |
-| Tesseract (OCR de cifras) | Apache-2.0 | 3 | módulo opcional |
 
 ## Módulos opcionais (baixados pelo usuário, não vão no instalador)
 
 | Componente | Licença | Observação |
 |---|---|---|
 | Audiveris 5.11.0 (com runtime Java do próprio pacote) | AGPL-3.0 (Java: GPL-2.0 com Classpath Exception) | processo separado, baixado do release oficial com SHA-256 fixo |
-| tessdata `eng.traineddata` | Apache-2.0 | modelo legacy do Tesseract usado pelo Audiveris |
+| Tesseract 5.5.2 + Leptonica 1.87 (extraídos dos jars JavaCPP do pacote do Audiveris) | Apache-2.0 (Tesseract), BSD-2-Clause (Leptonica) | OCR de cifras, processo separado |
+| tessdata `eng.traineddata` e `por.traineddata` | Apache-2.0 | modelos do Tesseract (legacy + LSTM) |

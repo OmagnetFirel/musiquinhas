@@ -11,8 +11,11 @@ if (import.meta.env.DEV) {
     import("./lib/player.svelte"),
     import("./lib/router.svelte"),
     import("./lib/review.svelte"),
-  ]).then(([p, r, rv]) =>
-    Object.assign(window, { __mq: { player: p.player, router: r.router, review: rv.review } }),
+    import("./lib/chart.svelte"),
+  ]).then(([p, r, rv, c]) =>
+    Object.assign(window, {
+      __mq: { player: p.player, router: r.router, review: rv.review, chart: c.chartStore },
+    }),
   );
 }
 

@@ -1,7 +1,15 @@
 import type { MessageKey } from "./i18n";
 
 export type ScreenId =
-  "library" | "import" | "review" | "player" | "practice" | "metrics" | "theory" | "settings";
+  | "library"
+  | "import"
+  | "review"
+  | "player"
+  | "chart"
+  | "practice"
+  | "metrics"
+  | "theory"
+  | "settings";
 
 export interface NavEntry {
   id: ScreenId;

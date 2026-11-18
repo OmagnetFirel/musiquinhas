@@ -5,6 +5,7 @@
 //! - [`player`]: real-time sequencer (no allocation, no locks on the audio thread).
 //! - [`output`]: cpal output stream + rustysynth SoundFont synthesizer.
 
+pub mod accomp;
 pub mod midi;
 pub mod output;
 pub mod player;

@@ -2,8 +2,10 @@
 //! Phase 1: MusicXML / MXL. PDF -> OMR (phase 2) and OCR (phase 3) follow.
 
 pub mod analyze;
+pub mod chart;
 pub mod classify;
 pub mod musicxml;
+pub mod ocr;
 pub mod omr;
 pub mod pdf;
 pub mod sniff;
@@ -26,6 +28,8 @@ pub enum ImportError {
     Pdf(String),
     #[error("reconhecimento falhou: {0}")]
     Omr(String),
+    #[error("OCR falhou: {0}")]
+    Ocr(String),
     #[error("importação cancelada")]
     Cancelled,
 }

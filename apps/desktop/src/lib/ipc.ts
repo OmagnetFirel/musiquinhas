@@ -47,6 +47,7 @@ export interface PdfInspection {
 
 export interface OmrStatus {
   installed: boolean;
+  ocrReady: boolean;
   version: string;
   downloadBytes: number;
   installing: boolean;
@@ -68,6 +69,7 @@ export interface JobProgress {
 export interface JobDone {
   job: number;
   scoreId: string | null;
+  chartId: string | null;
   duplicate: boolean;
   error: string | null;
 }
@@ -151,6 +153,20 @@ export const api = {
   importCancel: (job: number) => invoke<void>("import_cancel", { job }),
   saveReview: (id: string, mei: string, reviewed: boolean, title: string | null) =>
     invoke<void>("score_save_review", { id, mei, reviewed, title }),
+
+  chartImport: (path: string) => invoke<number>("chart_import", { path }),
+  chartList: () => invoke<ChartSummary[]>("chart_list"),
+  chartGet: (id: string) => invoke<ChordChart>("chart_get", { id }),
+  chartSave: (chart: ChordChart) => invoke<ChordChart>("chart_save", { chart }),
+  chartDelete: (id: string) => invoke<void>("chart_delete", { id }),
+  chartOriginalImage: (id: string, page: number, width: number) =>
+    invoke<string>("chart_original_image", { id, page, width }),
+  harmonyAnalyse: (symbols: string[], key: string | null) =>
+    invoke<HarmonyResult>("harmony_analyse", { symbols, key }),
+  chartPlay: (accompaniment: Accompaniment, bpm: number, meter: [number, number]) =>
+    invoke<SongInfo>("chart_play", { accompaniment, bpm, meter }),
+  accompany: (accompaniment: Accompaniment | null) =>
+    invoke<SongInfo>("player_accompany", { accompaniment }),
 };
 
 export function onPosition(cb: (p: PositionEvent) => void): Promise<UnlistenFn> {
@@ -188,4 +204,64 @@ export function onImportJob(
     listen<JobProgress>("import://progress", (e) => progress(e.payload)),
     listen<JobDone>("import://done", (e) => done(e.payload)),
   ]);
+}
+
+// ---- Chord charts ----------------------------------------------------------------------
+
+export interface PlacedChord {
+  symbol: string;
+  char_offset: number;
+  beats: number;
+  unknown: boolean;
+}
+
+export interface ChordLine {
+  lyrics: string;
+  chords: PlacedChord[];
+}
+
+export interface ChordSection {
+  name: string | null;
+  lines: ChordLine[];
+}
+
+export interface ChordChart {
+  meta: { id: string; created_at: string; updated_at: string; deleted_at: string | null };
+  title: string;
+  composer: string | null;
+  key: string | null;
+  bpm: number;
+  time_signature: [number, number];
+  pattern: string;
+  program: number;
+  file_hash: string;
+  origin: ScoreOrigin | null;
+  review_status: ReviewStatus;
+  sections: ChordSection[];
+}
+
+export interface ChartSummary {
+  id: string;
+  title: string;
+  composer: string | null;
+  reviewStatus: ReviewStatus;
+  updatedAt: string;
+}
+
+export interface ChordAnalysis {
+  symbol: string | null;
+  function: "tonic" | "subdominant" | "dominant" | null;
+  relation: "diatonic" | "secondary_dominant" | "borrowed" | null;
+  degree: string | null;
+}
+
+export interface HarmonyResult {
+  key: string | null;
+  items: ChordAnalysis[];
+}
+
+export interface Accompaniment {
+  events: { tick: number; ticks: number; symbol: string }[];
+  pattern: string;
+  program: number;
 }

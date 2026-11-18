@@ -3,3 +3,11 @@ file: como-grande-meu-amor.pdf
 kind: chord_chart
 pages: 1
 notes: "Cifra: acordes sobre a letra, sem pauta. Caminho OCR (fase 3). Acordes como Eb°"
+title: "Como é grande meu amor"
+# Ordem de leitura: coluna esquerda e depois a direita.
+chords: [Dm, G, C, Em, Eb°, Dm, G, C,
+         Dm, G, C, Em, Eb°, Dm, G, C,
+         Dm, G, Em, Am, Dm, G, C,
+         Dm, G, Em, Am, D, D, Dm, G,
+         Dm, G, C, Em, Eb°, Dm, G, C]
+sections: 5

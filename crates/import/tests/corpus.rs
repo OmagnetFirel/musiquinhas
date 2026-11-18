@@ -16,8 +16,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use musiquinhas_import::analyze::{summarize, ScoreSummary};
+use musiquinhas_import::chart;
 use musiquinhas_import::classify::{classify, DocKind};
 use musiquinhas_import::musicxml;
+use musiquinhas_import::ocr::{crop_word_png, Tesseract};
 use musiquinhas_import::omr::Audiveris;
 use musiquinhas_import::pdf::PdfiumLib;
 use serde::Deserialize;
@@ -43,6 +45,63 @@ struct Expected {
     chord_symbols: Option<usize>,
     octave_shift: Option<bool>,
     notes: Option<String>,
+    title: Option<String>,
+    chords: Option<Vec<String>>,
+    sections: Option<usize>,
+}
+
+fn tesseract() -> Option<Tesseract> {
+    if let (Ok(exe), Ok(tess)) = (
+        std::env::var("MUSIQUINHAS_TESSERACT_EXE"),
+        std::env::var("MUSIQUINHAS_TESSDATA"),
+    ) {
+        return Some(Tesseract {
+            exe: exe.into(),
+            tessdata: tess.into(),
+        });
+    }
+    let dir = std::env::var("APPDATA")
+        .ok()
+        .map(|a| PathBuf::from(a).join("app.musiquinhas.desktop/modules/audiveris-5.11.0"))?;
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("module.json")).ok()?).ok()?;
+    Some(Tesseract {
+        exe: dir.join(manifest["tesseract"].as_str()?),
+        tessdata: dir.join("tessdata"),
+    })
+}
+
+/// Longest common subsequence length (chord sequence similarity).
+fn lcs(a: &[String], b: &[String]) -> usize {
+    let mut dp = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            dp[i][j] = if a[i - 1] == b[j - 1] {
+                dp[i - 1][j - 1] + 1
+            } else {
+                dp[i - 1][j].max(dp[i][j - 1])
+            };
+        }
+    }
+    dp[a.len()][b.len()]
+}
+
+/// OCR + chart building for a chord-sheet PDF (same pipeline as the app).
+fn read_chart(lib: &PdfiumLib, t: &Tesseract, pdf: &Path) -> chart::ChartDraft {
+    let png = lib.page_region_png(pdf, 0, None, 300.0).unwrap();
+    let dir = std::env::temp_dir().join(format!("mq-corpus-ocr-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let page = dir.join("page.png");
+    std::fs::write(&page, &png).unwrap();
+    let img = image::load_from_memory(&png).unwrap();
+    let words = t.words(&page, 3).unwrap();
+    let mut n = 0;
+    chart::build(&words, img.width(), 4.0, |w| {
+        n += 1;
+        let p = dir.join(format!("t{n}.png"));
+        crop_word_png(&img, w, &p).ok()?;
+        t.chord_token(&p, w.width <= w.height * 3 / 2).ok()
+    })
 }
 
 fn audiveris() -> Option<Audiveris> {
@@ -272,6 +331,68 @@ fn corpus_accuracy_report() {
 
         let mut row_score = "–".to_owned();
         let mut row_time = "–".to_owned();
+        if exp.kind == "chord_chart" {
+            if let (Some(t), Some(want)) = (tesseract(), &exp.chords) {
+                let start = Instant::now();
+                let draft = read_chart(&lib, &t, &pdf);
+                row_time = format!("{:.1} s (OCR)", start.elapsed().as_secs_f32());
+                let got: Vec<String> = draft
+                    .sections
+                    .iter()
+                    .flat_map(|s| s.lines.iter())
+                    .flat_map(|l| l.chords.iter())
+                    .map(|c| c.symbol.clone())
+                    .collect();
+                let common = lcs(want, &got);
+                let pct = common as f64 * 100.0 / want.len().max(got.len()).max(1) as f64;
+                row_score = format!("acordes {common}/{} ({pct:.0}%)", want.len());
+                writeln!(
+                    details,
+                    "
+## {name}
+"
+                )
+                .unwrap();
+                writeln!(
+                    details,
+                    "| Item | Esperado | Obtido | |
+|---|---|---|---|"
+                )
+                .unwrap();
+                let title_ok = exp.title.as_deref() == draft.title.as_deref();
+                writeln!(
+                    details,
+                    "| título | {:?} | {:?} | {} |",
+                    exp.title,
+                    draft.title,
+                    if title_ok { "✓" } else { "✕" }
+                )
+                .unwrap();
+                if let Some(n) = exp.sections {
+                    writeln!(
+                        details,
+                        "| seções | {n} | {} | {} |",
+                        draft.sections.len(),
+                        if n == draft.sections.len() {
+                            "✓"
+                        } else {
+                            "✕"
+                        }
+                    )
+                    .unwrap();
+                }
+                writeln!(
+                    details,
+                    "| acordes | {} | {} | {pct:.0}% |",
+                    want.join(" "),
+                    got.join(" ")
+                )
+                .unwrap();
+                if pct < 90.0 {
+                    failures.push(format!("{name}: só {pct:.0}% dos acordes reconhecidos"));
+                }
+            }
+        }
         if exp.kind == "score" {
             let cached = out_dir.join(format!("{name}.mxl"));
             let mxl = if cached.is_file() && !fresh {

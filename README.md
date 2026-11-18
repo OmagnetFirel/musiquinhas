@@ -2,7 +2,7 @@
 
 App desktop **aberto e gratuito** que lê uma partitura em PDF e a toca em qualquer instrumento, acompanha você enquanto pratica e mostra a sua evolução. Funciona 100% offline.
 
-> Estado atual: **Fase 2 — PDF → partitura.** Importe um PDF (partitura, livro ou método), o app identifica o tipo, reconhece a partitura com o Audiveris (módulo opcional, baixado quando você pedir) e abre a revisão lado a lado com o original. MusicXML continua funcionando direto.
+> Estado atual: **Fase 3 — Cifras.** Além de partituras (MusicXML e PDF com reconhecimento), o app lê cifras em PDF (acordes sobre a letra) com OCR, mostra as funções harmônicas em cores e toca um acompanhamento (bloco, arpejo, violão ou baião) com o acorde atual realçado. Lead sheets também ganham acompanhamento a partir das suas cifras.
 
 ## Princípios
 

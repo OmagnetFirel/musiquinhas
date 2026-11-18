@@ -12,9 +12,15 @@ import {
   type ScoreDetail,
   type SongInfo,
 } from "./ipc";
-import { renderScore, type RenderResult } from "./verovio/client";
+import { leadSheetHarmony, type ChordEvent } from "./music/chords";
+import { renderScore, toMei, type RenderResult } from "./verovio/client";
 import type { RenderTimings } from "./verovio/protocol";
-import { buildTimeline, measureBounds, type Timeline } from "./verovio/timemap";
+import {
+  buildTimeline,
+  measureBounds,
+  type RawTimemapEntry,
+  type Timeline,
+} from "./verovio/timemap";
 
 export interface Part {
   name: string;
@@ -55,8 +61,24 @@ class PlayerStore {
   audioReady = $state(false);
   audioError = $state<string | null>(null);
 
+  /** What is loaded in the engine: a score (with engraving) or a chord chart. */
+  mode = $state<"score" | "chart">("score");
+  chartTitle = $state<string | null>(null);
+  chartId = $state<string | null>(null);
+
+  /** Lead-sheet accompaniment generated from the score's chord symbols. */
+  harmony = $state<ChordEvent[]>([]);
+  accompaniment = $state(false);
+  accompPattern = $state("block");
+  accompProgram = $state(0);
+  private rawTimemap: RawTimemapEntry[] = [];
+
   private pageWidth = 0;
   private listening = false;
+
+  get title(): string | null {
+    return this.mode === "chart" ? this.chartTitle : (this.score?.title ?? null);
+  }
 
   get ppq(): number {
     return this.song?.ppq ?? 120;
@@ -103,9 +125,12 @@ class PlayerStore {
   async open(id: string, force = false): Promise<void> {
     if (this.score?.id === id && !force) return;
     if (this.playing) await api.pause();
+    this.mode = "score";
     this.score = await api.getScore(id);
     this.song = null;
     this.parts = [];
+    this.harmony = [];
+    this.accompaniment = false;
     this.pages = [];
     this.timeline = null;
     this.tick = 0;
@@ -149,6 +174,7 @@ class PlayerStore {
       return;
     }
     this.timeline = buildTimeline(result.timemap);
+    this.rawTimemap = result.timemap;
     this.timings = result.timings;
     this.rendering = false;
     if (needMidi && result.midi) {
@@ -157,12 +183,53 @@ class PlayerStore {
       this.parts = groupParts(song);
       if (this.metronome) await api.setMetronome(true);
       if (this.countIn) await api.setCountIn(true);
+      void this.loadHarmony(score);
       // Re-apply a transposition chosen while the MIDI render was in flight.
       if (this.transpose) {
         await api.setTranspose(this.transpose);
         await this.render(pageWidth);
       }
     }
+  }
+
+  /** Finds chord symbols in the score (lead sheets) for the accompaniment option. */
+  private async loadHarmony(score: ScoreDetail): Promise<void> {
+    const xml = score.mei ?? score.musicxml;
+    if (!/<harmony[s>]|<harm[s>]/.test(xml)) {
+      this.harmony = [];
+      return;
+    }
+    try {
+      const mei = score.mei ?? (await toMei(score.musicxml));
+      this.harmony = leadSheetHarmony(mei, this.rawTimemap, this.ppq);
+    } catch {
+      this.harmony = [];
+    }
+  }
+
+  /** Turns the generated accompaniment on/off or applies new pattern/instrument. */
+  async setAccompaniment(on: boolean, pattern?: string, program?: number): Promise<void> {
+    if (pattern !== undefined) this.accompPattern = pattern;
+    if (program !== undefined) this.accompProgram = program;
+    this.accompaniment = on && this.harmony.length > 0;
+    const song = await api.accompany(
+      this.accompaniment
+        ? { events: this.harmony, pattern: this.accompPattern, program: this.accompProgram }
+        : null,
+    );
+    this.song = song;
+    this.parts = groupParts(song);
+  }
+
+  /** Loads a song that has no engraving (chord charts). */
+  setChartSong(info: SongInfo, title: string, id: string): void {
+    this.mode = "chart";
+    this.chartTitle = title;
+    this.chartId = id;
+    this.song = info;
+    this.parts = groupParts(info);
+    this.tick = 0;
+    this.loopA = this.loopB = null;
   }
 
   async togglePlay(): Promise<void> {
@@ -196,7 +263,7 @@ class PlayerStore {
     if (t === this.transpose) return;
     this.transpose = t;
     await api.setTranspose(t);
-    if (this.pageWidth && this.song) await this.render(this.pageWidth);
+    if (this.pageWidth && this.song && this.mode === "score") await this.render(this.pageWidth);
   }
 
   async setProgram(partIndex: number, program: number): Promise<void> {

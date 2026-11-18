@@ -13,7 +13,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run && vitest run --config vitest.slow.config.ts src/lib/verovio/render.bench.test.ts",
+    "test": "vitest run && vitest run --config vitest.slow.config.ts bench",
     "test:corpus": "vitest run --config vitest.slow.config.ts src/lib/verovio/corpus.test.ts"
   },
   "dependencies": {

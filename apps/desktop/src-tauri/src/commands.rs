@@ -177,6 +177,30 @@ pub struct SongInfo {
     tracks: Vec<TrackDto>,
 }
 
+impl SongInfo {
+    pub fn of(song: &Song) -> Self {
+        let meter = song.meters[0];
+        Self {
+            ppq: song.ppq,
+            end_tick: song.end_tick,
+            duration_ms: song.tick_to_ms(song.end_tick),
+            bpm: song.bpm_at(0.0),
+            meter: (meter.numerator, meter.denominator),
+            tracks: song
+                .tracks
+                .iter()
+                .enumerate()
+                .map(|(i, t)| TrackDto {
+                    index: i as u8,
+                    name: t.name.clone(),
+                    channel: t.channel,
+                    program: t.program,
+                })
+                .collect(),
+        }
+    }
+}
+
 /// Loads Verovio's MIDI (base64) into the engine.
 #[tauri::command]
 pub fn player_load(midi_base64: String, state: State<'_, AppState>) -> CmdResult<SongInfo> {
@@ -185,25 +209,8 @@ pub fn player_load(midi_base64: String, state: State<'_, AppState>) -> CmdResult
         .map_err(|e| format!("MIDI inválido: {e}"))?;
     let file = midi::parse(&bytes).map_err(|e| format!("MIDI inválido: {e}"))?;
     let song = Song::from_midi(&file);
-    let meter = song.meters[0];
-    let info = SongInfo {
-        ppq: song.ppq,
-        end_tick: song.end_tick,
-        duration_ms: song.tick_to_ms(song.end_tick),
-        bpm: song.bpm_at(0.0),
-        meter: (meter.numerator, meter.denominator),
-        tracks: song
-            .tracks
-            .iter()
-            .enumerate()
-            .map(|(i, t)| TrackDto {
-                index: i as u8,
-                name: t.name.clone(),
-                channel: t.channel,
-                program: t.program,
-            })
-            .collect(),
-    };
+    let info = SongInfo::of(&song);
+    *state.last_midi.lock().map_err(err)? = Some(bytes);
     state.audio()?.load(song).map_err(err)?;
     Ok(info)
 }

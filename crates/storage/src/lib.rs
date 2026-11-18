@@ -3,6 +3,7 @@
 //! Callers depend on the repository traits in [`repo`]; the SQLite
 //! implementations live in [`sqlite`].
 
+pub mod charts;
 pub mod migrations;
 pub mod repo;
 pub mod sqlite;
@@ -19,5 +20,6 @@ pub enum StorageError {
 
 pub type Result<T> = std::result::Result<T, StorageError>;
 
+pub use charts::{ChordChartRepository, SqliteChordChartRepository};
 pub use repo::ScoreRepository;
 pub use sqlite::{open, open_in_memory, SqliteScoreRepository};

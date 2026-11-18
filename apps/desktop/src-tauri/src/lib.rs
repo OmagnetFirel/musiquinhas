@@ -1,6 +1,7 @@
 //! Tauri shell: wires the domain crates to the webview through commands and events.
 //! Business logic lives in `crates/*`; this crate only adapts and transports.
 
+mod charts;
 mod commands;
 mod events;
 mod modules;
@@ -73,6 +74,15 @@ pub fn run() {
             pdf_import::pdf_import,
             pdf_import::import_cancel,
             pdf_import::score_save_review,
+            charts::chart_import,
+            charts::chart_list,
+            charts::chart_get,
+            charts::chart_save,
+            charts::chart_delete,
+            charts::chart_original_image,
+            charts::harmony_analyse,
+            charts::chart_play,
+            charts::player_accompany,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Musiquinhas");

@@ -27,6 +27,7 @@ export const ptBR = {
     unknownComposer: "Autor desconhecido",
     remove: "Remover da biblioteca",
     removeNamed: "Remover “{title}” da biblioteca",
+    chart: "Cifra",
   },
   import: {
     dropTitle: "Arraste uma partitura para cá",
@@ -45,8 +46,8 @@ export const ptBR = {
       chord_chart: "cifra",
     },
     other: "Outro arquivo",
-    chordChartSoon:
-      "Cifras (acordes sobre a letra) são lidas com OCR, o que chega na fase 3. Se for uma partitura, escolha outro tipo acima",
+    chordChartHint:
+      "O app lê a letra e os acordes. Depois você define o andamento, o compasso e quanto dura cada acorde",
     choosePage: "Escolha a página",
     choosePageHint:
       "Páginas marcadas com ♪ têm pautas. Depois, recorte só o exercício que quer tocar",
@@ -56,6 +57,7 @@ export const ptBR = {
       "Arraste sobre a página para recortar o exercício. Sem recorte, a página inteira é usada",
     cropLabel: "Recorte do exercício",
     convert: "Converter partitura",
+    convertChart: "Ler cifra",
     convertPage: "Converter página",
     convertRegion: "Converter recorte",
     pickFirst: "Escolha uma página primeiro",
@@ -75,6 +77,8 @@ export const ptBR = {
     extracting: "Extraindo",
     downloadingOcr: "Baixando o modelo de texto (OCR)",
     finishing: "Concluindo",
+    needsUpdate: "Para ler cifras, atualize o módulo (download de {mb})",
+    update: "Atualizar módulo",
   },
   review: {
     empty:
@@ -96,6 +100,28 @@ export const ptBR = {
     play: "Tocar",
     markReviewed: "Marcar como revisada",
     saved: "Revisada",
+  },
+  chart: {
+    empty: "Nenhuma cifra aberta. Importe um PDF de cifra na tela Importar",
+    title: "Cifra",
+    composer: "Artista",
+    original: "Original",
+    settings: "Configurações da cifra",
+    bpm: "Andamento (BPM)",
+    meter: "Compasso",
+    pattern: "Padrão de acompanhamento",
+    instrument: "Instrumento",
+    allChords: "Duração de todos os acordes",
+    apply: "Aplicar",
+    summary: "{chords} acordes · {bars} compassos · tom {key}",
+    unknown: "Acorde não reconhecido: clique para corrigir",
+    lyrics: "Letra",
+    editChord: "Editar acorde",
+    symbol: "Acorde",
+    shorter: "Mais curto",
+    longer: "Mais longo",
+    insertAfter: "Inserir depois",
+    done: "Pronto",
   },
   placeholder: {
     comingIn: "Chega na fase {phase}",
@@ -136,6 +162,8 @@ export const ptBR = {
     position: "Posição",
     renderTime: "Render: 1ª página {first} ms · todas {all} ms",
     renderTimeHint: "Tempo para desenhar a partitura",
+    accompaniment: "Acompanhamento das cifras",
+    accompanimentHint: "{n} acordes na partitura. O app toca um acompanhamento junto da melodia",
   },
   settings: {
     audio: "Áudio",
@@ -148,6 +176,10 @@ export const ptBR = {
     loaded: "carregado",
     loading: "carregando…",
     about: "Sobre",
+    appearance: "Aparência",
+    functionColors: "Cores de função harmônica",
+    functionColorsHint:
+      "Tônica em azul, subdominante em verde e dominante em laranja, sempre com o grau escrito ao lado. No modo Praticar elas ficam desligadas",
     modules: "Módulos opcionais",
     lastRender: "Último render",
     data: "Pasta de dados",

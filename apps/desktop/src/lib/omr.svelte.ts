@@ -20,6 +20,7 @@ export const STAGE_LABEL: Record<string, string> = {
   prepare: "Preparando",
   rasterize: "Convertendo a página em imagem (300 dpi)",
   omr: "Reconhecendo a partitura",
+  ocr: "Lendo o texto e os acordes (OCR)",
   save: "Salvando",
   done: "Pronto",
 };
@@ -64,7 +65,7 @@ class OmrStore {
   error = $state<string | null>(null);
 
   private listening = false;
-  private onDone: ((scoreId: string, duplicate: boolean) => void) | null = null;
+  private onDone: ((id: string, duplicate: boolean, kind: "score" | "chart") => void) | null = null;
 
   async init(): Promise<void> {
     if (!hasBackend()) return;
@@ -86,8 +87,9 @@ class OmrStore {
           if (d.job !== this.job) return;
           this.job = null;
           this.progress = null;
+          const id = d.scoreId ?? d.chartId;
           if (d.error) this.error = d.error;
-          else if (d.scoreId) this.onDone?.(d.scoreId, d.duplicate);
+          else if (id) this.onDone?.(id, d.duplicate, d.chartId ? "chart" : "score");
         },
       );
     }
@@ -138,14 +140,17 @@ class OmrStore {
   async start(
     page: number | null,
     region: Region | null,
-    onDone: (scoreId: string, duplicate: boolean) => void,
+    onDone: (id: string, duplicate: boolean, kind: "score" | "chart") => void,
   ): Promise<void> {
     if (!this.path) return;
     this.error = null;
     this.onDone = onDone;
     this.progress = { job: 0, stage: "prepare", progress: 0, detail: null };
     try {
-      this.job = await api.pdfImport(this.path, page, region);
+      this.job =
+        this.kind === "chord_chart"
+          ? await api.chartImport(this.path)
+          : await api.pdfImport(this.path, page, region);
     } catch (e) {
       this.progress = null;
       this.error = String(e);

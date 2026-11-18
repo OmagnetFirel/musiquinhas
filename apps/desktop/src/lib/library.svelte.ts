@@ -1,10 +1,11 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { api, hasBackend, type ScoreSummary } from "./ipc";
+import { api, hasBackend, type ChartSummary, type ScoreSummary } from "./ipc";
 
 export const IMPORT_EXTENSIONS = ["musicxml", "mxl", "xml"];
 
 class LibraryStore {
   scores = $state<ScoreSummary[]>([]);
+  charts = $state<ChartSummary[]>([]);
   loading = $state(false);
   message = $state<{ kind: "good" | "warning" | "critical"; text: string } | null>(null);
 
@@ -12,7 +13,7 @@ class LibraryStore {
     if (!hasBackend()) return;
     this.loading = true;
     try {
-      this.scores = await api.listScores();
+      [this.scores, this.charts] = await Promise.all([api.listScores(), api.chartList()]);
     } finally {
       this.loading = false;
     }
@@ -45,6 +46,11 @@ class LibraryStore {
     });
     if (!picked) return null;
     return this.importPaths(Array.isArray(picked) ? picked : [picked]);
+  }
+
+  async removeChart(id: string): Promise<void> {
+    await api.chartDelete(id);
+    await this.refresh();
   }
 
   async remove(id: string): Promise<void> {

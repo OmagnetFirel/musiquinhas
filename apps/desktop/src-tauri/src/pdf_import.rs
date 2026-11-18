@@ -30,6 +30,25 @@ pub struct Jobs {
     cancel: Mutex<HashMap<u64, Arc<AtomicBool>>>,
 }
 
+impl Jobs {
+    pub fn next_id(&self) -> u64 {
+        self.next.fetch_add(1, Ordering::Relaxed) + 1
+    }
+    /// Registers a job and returns its cancel flag.
+    pub fn register(&self, job: u64) -> Arc<AtomicBool> {
+        let flag = Arc::new(AtomicBool::new(false));
+        if let Ok(mut m) = self.cancel.lock() {
+            m.insert(job, flag.clone());
+        }
+        flag
+    }
+    pub fn finish(&self, job: u64) {
+        if let Ok(mut m) = self.cancel.lock() {
+            m.remove(&job);
+        }
+    }
+}
+
 fn pdfium(state: &AppState) -> CmdResult<&PdfiumLib> {
     state
         .pdfium
@@ -84,7 +103,7 @@ pub async fn pdf_inspect(path: String, state: State<'_, AppState>) -> CmdResult<
     .map_err(|e| e.to_string())?
 }
 
-fn png_data_url(png: &[u8]) -> String {
+pub fn png_data_url(png: &[u8]) -> String {
     format!(
         "data:image/png;base64,{}",
         base64::engine::general_purpose::STANDARD.encode(png)
@@ -142,6 +161,7 @@ pub struct OmrStatus {
     installed: bool,
     version: &'static str,
     download_bytes: u64,
+    ocr_ready: bool,
     installing: bool,
 }
 
@@ -150,7 +170,8 @@ pub fn omr_status(state: State<'_, AppState>) -> OmrStatus {
     OmrStatus {
         installed: modules::audiveris(&state.data_dir).is_some(),
         version: modules::AUDIVERIS_VERSION,
-        download_bytes: modules::download_size(),
+        download_bytes: modules::download_size(&state.data_dir),
+        ocr_ready: modules::tesseract(&state.data_dir).is_some(),
         installing: state.installing.load(Ordering::Relaxed),
     }
 }
@@ -209,6 +230,7 @@ struct JobProgress {
 struct JobDone {
     job: u64,
     score_id: Option<Id>,
+    chart_id: Option<Id>,
     duplicate: bool,
     error: Option<String>,
 }
@@ -226,14 +248,8 @@ pub fn pdf_import(
     let audiveris = modules::audiveris(&state.data_dir)
         .ok_or("Instale o módulo de reconhecimento de partituras primeiro")?;
     let lib = pdfium(&state)?.clone();
-    let job = state.jobs.next.fetch_add(1, Ordering::Relaxed) + 1;
-    let cancel = Arc::new(AtomicBool::new(false));
-    state
-        .jobs
-        .cancel
-        .lock()
-        .map_err(|e| e.to_string())?
-        .insert(job, cancel.clone());
+    let job = state.jobs.next_id();
+    let cancel = state.jobs.register(job);
 
     std::thread::spawn(move || {
         let emit = |stage: &'static str, progress: f32, detail: Option<String>| {
@@ -249,19 +265,19 @@ pub fn pdf_import(
         };
         let state = app.state::<AppState>();
         let outcome = run_import(&state, &lib, &audiveris, &path, page, region, cancel, &emit);
-        if let Ok(mut map) = state.jobs.cancel.lock() {
-            map.remove(&job);
-        }
+        state.jobs.finish(job);
         let done = match outcome {
             Ok((id, duplicate)) => JobDone {
                 job,
                 score_id: Some(id),
+                chart_id: None,
                 duplicate,
                 error: None,
             },
             Err(e) => JobDone {
                 job,
                 score_id: None,
+                chart_id: None,
                 duplicate: false,
                 error: Some(e),
             },
