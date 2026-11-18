@@ -5,6 +5,8 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
+use crate::preview::{Preview, PREVIEW_CHANNEL};
+
 use crate::song::{beat_ticks, Song, SongEventKind, DRUM_CHANNEL};
 use crate::timing::clamp_speed;
 
@@ -89,6 +91,9 @@ pub enum Command<S> {
     SetLoop(Option<(u64, u64)>),
     SetMetronome(bool),
     SetCountIn(bool),
+    /// Plays a short example on [`PREVIEW_CHANNEL`], pausing the song.
+    Preview(Box<Preview>),
+    StopPreview,
 }
 
 /// Values read by other threads (UI position updates).
@@ -116,6 +121,7 @@ impl Shared {
 pub enum Garbage<S> {
     Song(Box<Song>),
     Synth(Box<S>),
+    Preview(Box<Preview>),
 }
 
 pub struct Player<S: SynthSink> {
@@ -146,6 +152,12 @@ pub struct Player<S: SynthSink> {
     solo: [bool; MAX_TRACKS],
     /// Sounding (transposed) key per channel/written key, so NoteOff always matches.
     sounding: [[u8; 128]; 16],
+
+    preview: Option<Box<Preview>>,
+    preview_next: usize,
+    /// Frames rendered since the preview started.
+    preview_frames: u64,
+    preview_sounding: [bool; 128],
 }
 
 impl<S: SynthSink> Player<S> {
@@ -174,6 +186,10 @@ impl<S: SynthSink> Player<S> {
             muted: [false; MAX_TRACKS],
             solo: [false; MAX_TRACKS],
             sounding: [[NO_NOTE; 128]; 16],
+            preview: None,
+            preview_next: 0,
+            preview_frames: 0,
+            preview_sounding: [false; 128],
         }
     }
 
@@ -195,6 +211,10 @@ impl<S: SynthSink> Player<S> {
                         s.program(t.channel, p.unwrap_or(t.program));
                     }
                 }
+                if let Some(p) = &self.preview {
+                    s.program(PREVIEW_CHANNEL, p.program);
+                }
+                self.preview_sounding = [false; 128];
                 let old = self.synth.replace(s);
                 self.shared.synth_ready.store(true, Ordering::Relaxed);
                 self.reset_sounding();
@@ -219,7 +239,11 @@ impl<S: SynthSink> Player<S> {
                 self.seek_to(0.0);
                 return old.map(Garbage::Song);
             }
-            Command::Play => self.play(),
+            Command::Play => {
+                self.stop_preview_notes();
+                self.preview_next = usize::MAX;
+                self.play();
+            }
             Command::Pause => {
                 self.playing = false;
                 self.silence();
@@ -272,8 +296,69 @@ impl<S: SynthSink> Player<S> {
             }
             Command::SetMetronome(on) => self.metronome = on,
             Command::SetCountIn(on) => self.count_in = on,
+            Command::Preview(p) => {
+                if self.playing {
+                    self.playing = false;
+                    self.silence();
+                    if self.pos < 0.0 {
+                        self.seek_to(self.count_in_origin);
+                    }
+                }
+                self.stop_preview_notes();
+                if let Some(s) = self.synth.as_deref_mut() {
+                    s.program(PREVIEW_CHANNEL, p.program);
+                }
+                self.preview_next = 0;
+                self.preview_frames = 0;
+                return self.preview.replace(p).map(Garbage::Preview);
+            }
+            Command::StopPreview => {
+                self.stop_preview_notes();
+                self.preview_next = usize::MAX;
+            }
         }
         None
+    }
+
+    fn stop_preview_notes(&mut self) {
+        if let Some(s) = self.synth.as_deref_mut() {
+            for (k, on) in self.preview_sounding.iter_mut().enumerate() {
+                if std::mem::take(on) {
+                    s.note_off(PREVIEW_CHANNEL, k as u8);
+                }
+            }
+        }
+    }
+
+    /// Sends the preview events due within the next `frames`.
+    fn dispatch_preview(&mut self, frames: usize) {
+        let Some(p) = self.preview.as_deref() else {
+            return;
+        };
+        if self.preview_next >= p.events.len() {
+            return;
+        }
+        let until_ms =
+            ((self.preview_frames + frames as u64) as f64 * 1000.0 / self.sample_rate) as u32;
+        while let Some(e) = p.events.get(self.preview_next) {
+            if e.ms > until_ms {
+                break;
+            }
+            self.preview_next += 1;
+            if let Some(s) = self.synth.as_deref_mut() {
+                let k = usize::from(e.key);
+                if e.on {
+                    if self.preview_sounding[k] {
+                        s.note_off(PREVIEW_CHANNEL, e.key);
+                    }
+                    s.note_on(PREVIEW_CHANNEL, e.key, e.velocity);
+                    self.preview_sounding[k] = true;
+                } else if std::mem::take(&mut self.preview_sounding[k]) {
+                    s.note_off(PREVIEW_CHANNEL, e.key);
+                }
+            }
+        }
+        self.preview_frames += frames as u64;
     }
 
     fn play(&mut self) {
@@ -494,6 +579,7 @@ impl<S: SynthSink> Player<S> {
             if self.playing {
                 self.dispatch();
             }
+            self.dispatch_preview(n);
             match self.synth.as_deref_mut() {
                 Some(s) => s.render(&mut left[done..done + n], &mut right[done..done + n]),
                 None => {
@@ -813,5 +899,53 @@ pub(crate) mod tests {
         assert_eq!(log(&mut p), vec![Msg::AllOff]);
         assert!((p.position() - 1000.0).abs() < 1e-9);
         assert!(p.is_playing());
+    }
+
+    #[test]
+    fn preview_plays_on_its_own_channel_and_pauses_the_song() {
+        use crate::preview::{Preview, PreviewNote, PREVIEW_CHANNEL as PC};
+        let mut p = player();
+        p.handle(Command::Play);
+        run(&mut p, 1000);
+        assert!(p.is_playing());
+        let notes = [
+            PreviewNote {
+                start_ms: 0,
+                dur_ms: 250,
+                key: 64,
+                velocity: 90,
+            },
+            PreviewNote {
+                start_ms: 250,
+                dur_ms: 250,
+                key: 67,
+                velocity: 90,
+            },
+        ];
+        p.synth.as_mut().unwrap().log.clear();
+        assert!(p
+            .handle(Command::Preview(Box::new(Preview::new(&notes, 0))))
+            .is_none());
+        assert!(!p.is_playing(), "the song pauses");
+        run(&mut p, 6_000); // 125 ms
+        assert!(log(&mut p).contains(&Msg::On(PC, 64)));
+        run(&mut p, 12_000); // 375 ms
+        let l = log(&mut p);
+        assert!(l.contains(&Msg::Off(PC, 64)) && l.contains(&Msg::On(PC, 67)));
+        assert!(
+            l.iter().all(|m| !matches!(m, Msg::On(0 | 1, _))),
+            "song stays paused"
+        );
+
+        // A new preview replaces the old one (returned as garbage); Play stops it.
+        let g = p.handle(Command::Preview(Box::new(Preview::new(&notes, 0))));
+        assert!(matches!(g, Some(Garbage::Preview(_))));
+        run(&mut p, 1000);
+        log(&mut p);
+        p.handle(Command::Play);
+        let l = log(&mut p);
+        assert!(l.contains(&Msg::Off(PC, 64)), "{l:?}");
+        run(&mut p, 24_000);
+        assert!(!log(&mut p).contains(&Msg::On(PC, 67)));
     }
 }

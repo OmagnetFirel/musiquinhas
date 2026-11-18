@@ -23,6 +23,7 @@
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
     "echarts": "6.1.0",
+    "marked": "18.2.1",
     "verovio": "6.4.1"
   },
   "devDependencies": {

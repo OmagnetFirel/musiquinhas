@@ -37,5 +37,6 @@ export const READY: ReadonlySet<ScreenId> = new Set([
   "player",
   "practice",
   "metrics",
+  "theory",
   "settings",
 ]);

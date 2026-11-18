@@ -392,3 +392,20 @@ export const metricsApi = {
   seed: () => invoke<number>("metrics_seed", { offsetMin: localOffsetMin() }),
   clearSimulated: () => invoke<number>("metrics_clear_simulated"),
 };
+
+// ---- Theory lessons (phase 6) ----
+
+export interface LessonNote {
+  startMs: number;
+  durMs: number;
+  key: number;
+  velocity?: number;
+}
+
+/** Short examples on the engine's preview channel; the loaded score only pauses. */
+export const lessonApi = {
+  play: (notes: LessonNote[], program: number) => invoke<number>("lesson_play", { notes, program }),
+  playMidi: (midiBase64: string, program: number) =>
+    invoke<number>("lesson_play_midi", { midiBase64, program }),
+  stop: () => invoke<void>("lesson_stop"),
+};

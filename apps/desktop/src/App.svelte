@@ -48,6 +48,11 @@
           {#await import("./lib/screens/Metrics.svelte") then { default: Metrics }}
             <Metrics />
           {/await}
+        {:else if router.current === "theory"}
+          <!-- Lazy: lessons, Markdown parser and their components load on first visit. -->
+          {#await import("./lib/screens/Theory.svelte") then { default: Theory }}
+            <Theory />
+          {/await}
         {:else if router.current === "settings"}
           <Settings />
         {:else if router.current !== "player" && router.current !== "practice"}

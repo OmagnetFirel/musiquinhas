@@ -2,7 +2,7 @@
 
 App desktop **aberto e gratuito** que lê uma partitura em PDF e a toca em qualquer instrumento, acompanha você enquanto pratica e mostra a sua evolução. Funciona 100% offline.
 
-> Estado atual: **Fase 5 — Métricas.** Além do player, da leitura de PDFs, das cifras e do modo Praticar (que ouve você pelo microfone e marca cada nota), a tela Métricas mostra seu ano de prática num mapa de calor, o tempo por semana e por música, a curva de andamento de cada peça, a precisão por trecho e os marcos de progresso, sem cobrar dias seguidos.
+> Estado atual: **Fase 6 — Teoria e história.** O app lê partituras em PDF e cifras, toca em qualquer instrumento, acompanha você no modo Praticar e mostra sua evolução em Métricas. A tela Teoria tem seis lições com teclado, pauta, intervalos, círculo de quintas e campo harmônico, todos interativos e com exemplos que tocam.
 
 ## Princípios
 

@@ -4,6 +4,7 @@
 mod charts;
 mod commands;
 mod events;
+mod lessons;
 mod metrics;
 mod modules;
 mod pdf_import;
@@ -91,6 +92,9 @@ pub fn run() {
             metrics::metrics_score,
             metrics::metrics_seed,
             metrics::metrics_clear_simulated,
+            lessons::lesson_play,
+            lessons::lesson_play_midi,
+            lessons::lesson_stop,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Musiquinhas");

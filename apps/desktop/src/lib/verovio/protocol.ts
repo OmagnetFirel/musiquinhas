@@ -10,6 +10,8 @@ export interface RenderRequest {
   /** Semitones; affects the engraving (key signature, spelling). */
   transpose: number;
   withMidi: boolean;
+  /** Short examples (lessons): page as wide as the music, no title header. */
+  snippet?: boolean;
 }
 
 export interface RenderTimings {

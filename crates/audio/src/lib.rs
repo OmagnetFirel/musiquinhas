@@ -10,6 +10,7 @@ pub mod input;
 pub mod midi;
 pub mod output;
 pub mod player;
+pub mod preview;
 pub mod song;
 pub mod timing;
 

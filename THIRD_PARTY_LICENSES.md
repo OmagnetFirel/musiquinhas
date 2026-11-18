@@ -15,6 +15,7 @@ Componentes **empacotados** no app (vão para o instalador). Dependências apena
 | Verovio 6.4.1 (`verovio`, WASM, inclui a fonte Leland OFL) | LGPL-3.0 | renderização da partitura, MIDI e timemap |
 | @tauri-apps/plugin-dialog | MIT / Apache-2.0 | janela de abrir arquivo |
 | ECharts 6.1.0 (`echarts`, só os módulos usados) | Apache-2.0 | gráficos da tela Métricas |
+| marked 18.2.1 | MIT | Markdown das lições de teoria |
 
 ## Backend (Rust)
 
