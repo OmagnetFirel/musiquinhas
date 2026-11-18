@@ -13,7 +13,9 @@ if (import.meta.env.DEV) {
     import("./lib/review.svelte"),
     import("./lib/chart.svelte"),
     import("./lib/practice.svelte"),
-  ]).then(([p, r, rv, c, pr]) =>
+    import("./lib/metrics.svelte"),
+    import("./lib/library.svelte"),
+  ]).then(([p, r, rv, c, pr, m, l]) =>
     Object.assign(window, {
       __mq: {
         player: p.player,
@@ -21,6 +23,8 @@ if (import.meta.env.DEV) {
         review: rv.review,
         chart: c.chartStore,
         practice: pr.practice,
+        metrics: m.metrics,
+        library: l.library,
       },
     }),
   );

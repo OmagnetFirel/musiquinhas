@@ -30,6 +30,10 @@ describe("practice notes", () => {
       // Pickup E4 A4 B4, then C5.
       expect(notes.slice(0, 4).map((n) => n.pitch)).toEqual([64, 69, 71, 72]);
       expect(notes[0]!.tick).toBe(60); // after an eighth rest
+      // Measure numbers follow the engraving; the repeat plays the same measures again.
+      expect(notes[0]!.measure).toBeLessThanOrEqual(1);
+      expect(new Set(notes.map((n) => n.measure)).size).toBeLessThan(notes.length / 2);
+      expect(Math.max(...notes.map((n) => n.measure))).toBeGreaterThan(8);
       expect(expectedNotes(mei, tm, ["1"], 120, 2)[0]!.pitch).toBe(66);
     },
   );

@@ -2275,6 +2275,7 @@ dependencies = [
  "musiquinhas-core",
  "pitch-detection",
  "serde",
+ "serde_json",
  "uuid",
 ]
 

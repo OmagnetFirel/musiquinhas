@@ -11,8 +11,10 @@ use musiquinhas_audio::input::MicInput;
 use musiquinhas_audio::Command;
 use musiquinhas_core::Id;
 use musiquinhas_practice::detect::Detector;
-use musiquinhas_practice::follow::{Action, Conductor, ExpectedNote, Follower, Judgement, Stats};
-use musiquinhas_practice::session::{to_session, RunSummary};
+use musiquinhas_practice::follow::{
+    Action, Conductor, ExpectedNote, Follower, Judgement, Stats, Verdict,
+};
+use musiquinhas_practice::session::{measure_results, to_session, RunSummary};
 use musiquinhas_storage::PracticeRepository;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -27,6 +29,9 @@ pub struct NoteDto {
     tick: u64,
     pitch: u8,
     id: String,
+    /// Written measure number, for accuracy by passage.
+    #[serde(default)]
+    measure: u32,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -41,6 +46,8 @@ pub struct PracticeOptions {
     wait_for_me: bool,
     count_in: bool,
     instrument: String,
+    /// The score's written tempo (quarter-note BPM).
+    written_bpm: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -185,6 +192,13 @@ fn run(
     let mut bpm_sum = 0.0;
     let mut bpm_n = 0u64;
     let ended_at_start = shared.ended_seq.load(Ordering::Relaxed);
+    // A run-through starts at the first note, ends on its own and never waits.
+    let from_start = follower
+        .notes()
+        .first()
+        .is_none_or(|n| shared.position() <= n.tick as f64);
+    let mut waits = 0u32;
+    let mut reached_end = false;
     let sr = f64::from(mic.sample_rate);
 
     let emit = |j: &Judgement| {
@@ -249,6 +263,7 @@ fn run(
                 }
                 Action::Wait(tick) if !waiting => {
                     waiting = true;
+                    waits += 1;
                     let _ = engine.send(Command::Pause);
                     let _ = engine.send(Command::Seek(tick as f64));
                 }
@@ -275,6 +290,7 @@ fn run(
                 emit(&j);
             }
             let _ = app.emit("practice://finished", ());
+            reached_end = true;
             break;
         }
     }
@@ -291,6 +307,18 @@ fn run(
     drop(mic);
 
     let stats = follower.stats();
+    let measure_of: std::collections::HashMap<&str, u32> = opts
+        .notes
+        .iter()
+        .map(|n| (n.id.as_str(), n.measure))
+        .collect();
+    let measures = measure_results(follower.notes().iter().zip(follower.verdicts()).filter_map(
+        |(n, v)| {
+            let v = (*v)?;
+            let right = !matches!(v, Verdict::WrongPitch | Verdict::Missed);
+            Some((measure_of.get(n.id.as_str()).copied().unwrap_or(0), right))
+        },
+    ));
     let ended = Utc::now();
     let avg_bpm = if bpm_n > 0 {
         bpm_sum / bpm_n as f64
@@ -309,6 +337,9 @@ fn run(
             instrument: opts.instrument.clone(),
             loops: Vec::new(),
             stats: Some(stats.clone()),
+            target_bpm: opts.written_bpm,
+            completed: from_start && reached_end && waits == 0 && stats.missed * 10 <= stats.total,
+            measures,
         });
         if state.practice_sessions.insert(&session).is_ok() {
             session_id = Some(session.meta.id);

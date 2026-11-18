@@ -12,7 +12,7 @@ pub mod score;
 
 pub use entity::{EntityMeta, Id};
 pub use instrument::Instrument;
-pub use practice::{Milestone, MilestoneKind, PracticeSession};
+pub use practice::{MeasureResult, Milestone, MilestoneKind, PracticeSession};
 pub use score::{
     ChordChart, ChordLine, ChordSection, Origin, PlacedChord, ReviewStatus, Score, ScoreSource,
 };

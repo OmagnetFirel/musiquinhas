@@ -14,6 +14,7 @@ Componentes **empacotados** no app (vão para o instalador). Dependências apena
 | Tailwind CSS (CSS gerado) | MIT | estilos |
 | Verovio 6.4.1 (`verovio`, WASM, inclui a fonte Leland OFL) | LGPL-3.0 | renderização da partitura, MIDI e timemap |
 | @tauri-apps/plugin-dialog | MIT / Apache-2.0 | janela de abrir arquivo |
+| ECharts 6.1.0 (`echarts`, só os módulos usados) | Apache-2.0 | gráficos da tela Métricas |
 
 ## Backend (Rust)
 
@@ -47,12 +48,6 @@ Componentes **empacotados** no app (vão para o instalador). Dependências apena
 | GeneralUser GS 2.0.3 (S. Christian Collins) | GeneralUser GS License v2.0 (uso e redistribuição livres; texto em `soundfonts/GeneralUser-GS-LICENSE.txt`) | SoundFont padrão |
 
 A lista completa de crates transitivas será gerada com `cargo about` na Fase 7.
-
-## Previstos (fases futuras)
-
-| Componente | Licença | Fase | Observação |
-|---|---|---|---|
-| ECharts | Apache-2.0 | 5 | |
 
 ## Módulos opcionais (baixados pelo usuário, não vão no instalador)
 

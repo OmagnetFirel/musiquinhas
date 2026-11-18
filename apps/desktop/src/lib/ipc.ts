@@ -284,13 +284,15 @@ export interface PracticeStats {
 
 export interface PracticeOptions {
   scoreId: string;
-  notes: { tick: number; pitch: number; id: string }[];
+  notes: { tick: number; pitch: number; id: string; measure: number }[];
   tracks: number[];
   ppq: number;
   followTempo: boolean;
   waitForMe: boolean;
   countIn: boolean;
   instrument: string;
+  /** The score's written tempo, for the "reached the original tempo" milestone. */
+  writtenBpm: number | null;
 }
 
 export interface PracticeResult {
@@ -332,3 +334,61 @@ export function onPractice(handlers: {
     listen("practice://finished", () => handlers.finished()),
   ]);
 }
+
+// ---- Metrics (phase 5) ----
+
+/** Calendar day as "YYYY-MM-DD" (local day). */
+export type IsoDate = string;
+
+export type MilestoneKind =
+  "first_session" | "reached_original_tempo" | "full_run_through" | "high_accuracy";
+
+export interface MilestoneView {
+  scoreId: string;
+  kind: MilestoneKind;
+  date: IsoDate;
+  /** BPM for the tempo milestone, accuracy (0..1) for the accuracy one. */
+  value: number | null;
+}
+
+export interface MetricsOverview {
+  today: IsoDate;
+  from: IsoDate;
+  days: { date: IsoDate; minutes: number; sessions: number; level: number }[];
+  weeks: { start: IsoDate; minutes: number }[];
+  scores: { scoreId: string; minutes: number; sessions: number; last: IsoDate }[];
+  totals: { minutes: number; sessions: number; days: number; scores: number };
+  milestones: MilestoneView[];
+}
+
+export interface Passage {
+  from: number;
+  to: number;
+  judged: number;
+  right: number;
+  accuracy: number;
+}
+
+export interface ScoreMetrics {
+  scoreId: string;
+  minutes: number;
+  sessions: number;
+  tempo: { date: IsoDate; bpm: number; accuracy: number | null }[];
+  targetBpm: number | null;
+  firstBpm: number | null;
+  bestBpm: number | null;
+  passages: Passage[];
+  passageSessions: number;
+  milestones: MilestoneView[];
+}
+
+/** Local UTC offset in minutes, east positive (JavaScript reports it the other way). */
+export const localOffsetMin = (): number => -new Date().getTimezoneOffset();
+
+export const metricsApi = {
+  overview: () => invoke<MetricsOverview>("metrics_overview", { offsetMin: localOffsetMin() }),
+  score: (scoreId: string) =>
+    invoke<ScoreMetrics>("metrics_score", { scoreId, offsetMin: localOffsetMin() }),
+  seed: () => invoke<number>("metrics_seed", { offsetMin: localOffsetMin() }),
+  clearSimulated: () => invoke<number>("metrics_clear_simulated"),
+};

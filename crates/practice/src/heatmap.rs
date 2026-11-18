@@ -59,6 +59,10 @@ mod tests {
             instrument: "Piano".into(),
             repeated_ranges: vec![],
             accuracy: None,
+            target_bpm: None,
+            completed: false,
+            measures: vec![],
+            simulated: false,
         };
         let mut deleted = mk(d, Some(100));
         deleted.meta.soft_delete(d);

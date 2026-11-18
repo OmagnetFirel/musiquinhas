@@ -16,6 +16,8 @@ export interface ExpectedNote {
   tick: number;
   pitch: number;
   id: string;
+  /** Written measure number (`@n` when numeric, else its position), for metrics. */
+  measure: number;
 }
 
 export interface PartStaves {
@@ -91,6 +93,12 @@ export function expectedNotes(
     if (tie === "m" || tie === "t") tiedEnds.add(n.getAttribute("xml:id") ?? "");
   }
 
+  const measureNo = new Map<Element, number>();
+  Array.from(doc.querySelectorAll("measure")).forEach((m, i) => {
+    const n = Number.parseInt(m.getAttribute("n") ?? "", 10);
+    measureNo.set(m, Number.isFinite(n) && n >= 0 ? n : i + 1);
+  });
+
   const out: ExpectedNote[] = [];
   for (const e of timemap) {
     if (typeof e.qstamp !== "number" || !e.on) continue;
@@ -102,7 +110,13 @@ export function expectedNotes(
       if (!staff || !staves.includes(staff)) continue;
       const pitch = midiOf(el);
       if (pitch === null) continue;
-      out.push({ tick: Math.round(e.qstamp * ppq), pitch: pitch + transpose, id });
+      const m = el.closest("measure");
+      out.push({
+        tick: Math.round(e.qstamp * ppq),
+        pitch: pitch + transpose,
+        id,
+        measure: (m && measureNo.get(m)) ?? 0,
+      });
     }
   }
   return out;

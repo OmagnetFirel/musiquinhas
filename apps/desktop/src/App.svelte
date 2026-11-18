@@ -43,6 +43,11 @@
           <ChordChart />
         {:else if router.current === "review"}
           <Review />
+        {:else if router.current === "metrics"}
+          <!-- Lazy: ECharts (~700 KB) only loads when the screen is opened. -->
+          {#await import("./lib/screens/Metrics.svelte") then { default: Metrics }}
+            <Metrics />
+          {/await}
         {:else if router.current === "settings"}
           <Settings />
         {:else if router.current !== "player" && router.current !== "practice"}

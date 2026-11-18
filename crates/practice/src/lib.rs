@@ -1,6 +1,8 @@
-//! Practice analytics. Phase 0: heatmap bucketing used by the metrics screen.
+//! Practice: note detection, score following, sessions and metrics.
 
 pub mod detect;
 pub mod follow;
 pub mod heatmap;
+pub mod metrics;
+pub mod seed;
 pub mod session;

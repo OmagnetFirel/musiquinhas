@@ -22,6 +22,7 @@
     "@tabler/icons-svelte": "^3.52.0",
     "@tauri-apps/api": "^2.12.5",
     "@tauri-apps/plugin-dialog": "^2.8.4",
+    "echarts": "6.1.0",
     "verovio": "6.4.1"
   },
   "devDependencies": {

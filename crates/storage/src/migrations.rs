@@ -66,6 +66,14 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX chord_charts_file_hash ON chord_charts(file_hash);
     ",
+    // v4 — metrics: written tempo, run-throughs, per-measure results, simulated sessions
+    r"
+    ALTER TABLE practice_sessions ADD COLUMN target_bpm INTEGER;
+    ALTER TABLE practice_sessions ADD COLUMN completed INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE practice_sessions ADD COLUMN measures TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE practice_sessions ADD COLUMN simulated INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX practice_sessions_started ON practice_sessions(started_at);
+    ",
 ];
 
 pub fn latest_version() -> u32 {

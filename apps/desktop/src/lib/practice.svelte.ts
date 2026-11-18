@@ -103,6 +103,7 @@ class PracticeStore {
         waitForMe: this.waitForMe,
         countIn: this.countIn,
         instrument: `${part.name} (${instrumentName(part.program)})`,
+        writtenBpm: player.song.bpm > 0 ? player.song.bpm : null,
       });
       this.running = true;
     } catch (e) {

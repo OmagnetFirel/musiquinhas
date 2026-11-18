@@ -93,6 +93,11 @@ impl Follower {
         &self.notes
     }
 
+    /// Verdict of each note of [`Self::notes`] (`None` while not judged).
+    pub fn verdicts(&self) -> &[Option<Verdict>] {
+        &self.verdicts
+    }
+
     fn beat(&self) -> f64 {
         f64::from(self.ppq)
     }
