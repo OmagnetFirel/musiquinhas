@@ -2,7 +2,7 @@
 
 App desktop **aberto e gratuito** que lê uma partitura em PDF e a toca em qualquer instrumento, acompanha você enquanto pratica e mostra a sua evolução. Funciona 100% offline.
 
-> Estado atual: **Fase 3 — Cifras.** Além de partituras (MusicXML e PDF com reconhecimento), o app lê cifras em PDF (acordes sobre a letra) com OCR, mostra as funções harmônicas em cores e toca um acompanhamento (bloco, arpejo, violão ou baião) com o acorde atual realçado. Lead sheets também ganham acompanhamento a partir das suas cifras.
+> Estado atual: **Fase 4 — Praticar.** Além do player, da leitura de PDFs e das cifras, o modo Praticar ouve você pelo microfone, marca cada nota (certa, fora do tempo, errada, não tocada), faz o acompanhamento seguir o seu andamento (ou esperar por você) e registra a sessão de prática.
 
 ## Princípios
 

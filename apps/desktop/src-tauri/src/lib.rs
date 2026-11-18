@@ -6,6 +6,7 @@ mod commands;
 mod events;
 mod modules;
 mod pdf_import;
+mod practice;
 mod state;
 
 use std::path::PathBuf;
@@ -83,6 +84,8 @@ pub fn run() {
             charts::harmony_analyse,
             charts::chart_play,
             charts::player_accompany,
+            practice::practice_start,
+            practice::practice_stop,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Musiquinhas");

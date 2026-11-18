@@ -265,3 +265,70 @@ export interface Accompaniment {
   pattern: string;
   program: number;
 }
+
+// ---- Practice ------------------------------------------------------------------------
+
+export type Verdict = "hit" | "early" | "late" | "wrong_pitch" | "missed";
+
+export interface PracticeStats {
+  total: number;
+  judged: number;
+  hits: number;
+  early: number;
+  late: number;
+  wrong: number;
+  missed: number;
+  accuracy: number;
+  timing: number;
+}
+
+export interface PracticeOptions {
+  scoreId: string;
+  notes: { tick: number; pitch: number; id: string }[];
+  tracks: number[];
+  ppq: number;
+  followTempo: boolean;
+  waitForMe: boolean;
+  countIn: boolean;
+  instrument: string;
+}
+
+export interface PracticeResult {
+  sessionId: string | null;
+  stats: PracticeStats;
+  durationS: number;
+  bpm: number;
+}
+
+export interface JudgementEvent {
+  index: number;
+  id: string;
+  verdict: Verdict;
+  played: number | null;
+  expected: number;
+  errorBeats: number;
+}
+
+export interface PracticeLive {
+  levelDb: number;
+  speed: number;
+  waiting: boolean;
+  pitch: number | null;
+}
+
+export const practiceApi = {
+  start: (opts: PracticeOptions) => invoke<string>("practice_start", { opts }),
+  stop: () => invoke<PracticeResult>("practice_stop"),
+};
+
+export function onPractice(handlers: {
+  judgement: (j: JudgementEvent) => void;
+  live: (l: PracticeLive) => void;
+  finished: () => void;
+}): Promise<UnlistenFn[]> {
+  return Promise.all([
+    listen<JudgementEvent>("practice://judgement", (e) => handlers.judgement(e.payload)),
+    listen<PracticeLive>("practice://live", (e) => handlers.live(e.payload)),
+    listen("practice://finished", () => handlers.finished()),
+  ]);
+}

@@ -179,6 +179,53 @@ function odeLeadSheet() {
   });
 }
 
+// ---- Bella Ciao (traditional Italian, public domain): lead sheet with repeat + endings ----
+// Durations in eighths (DIV = 2): 1 = eighth, 2 = quarter, 4 = half.
+export const BELLA = {
+  pickup: "r:1 E4:1 A4:1 B4:1",
+  bars: [
+    ["Am", "C5:1 A4:4 E4:1 A4:1 B4:1"],
+    ["Am", "C5:1 A4:4 E4:1 A4:1 B4:1"],
+    ["Am|G", "C5:2 B4:1 A4:1|C5:2 B4:1 A4:1"],
+    ["F|E", "E5:2 E5:2|E5:1 E5:1 D5:1 E5:1"],
+    ["Dm", "F5:1 F5:4 F5:1 E5:1 D5:1"],
+    ["Am", "F5:1 E5:4 E5:1 D5:1 C5:1"],
+    ["E", "B4:2 E5:2 C5:2 B4:2"],
+  ],
+  first: ["Am", "A4:4 r:1 E4:1 A4:1 B4:1"],
+  second: ["Am", "A4:4 r:4"],
+};
+
+function bellaCiao() {
+  const KIND = { Am: ["A", "minor"], G: ["G", "major"], F: ["F", "major"], E: ["E", "major"], Dm: ["D", "minor"] };
+  const harm = (s) => `<harmony><root><root-step>${KIND[s][0]}</root-step></root><kind>${KIND[s][1]}</kind></harmony>`;
+  const body = ([chords, notes]) => {
+    const cs = chords.split("|");
+    const ns = notes.split("|");
+    return cs.map((c, i) => harm(c) + bar(ns[i] ?? "")).join("");
+  };
+  const measures = [];
+  measures.push(attrs({ clefs: ["G"] }) + tempo(100) + bar(BELLA.pickup));
+  BELLA.bars.forEach((b, i) => {
+    const pre = i === 0 ? `<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>` : "";
+    measures.push(pre + body(b));
+  });
+  measures.push(
+    `<barline location="left"><ending number="1" type="start"/></barline>` +
+      body(BELLA.first) +
+      `<barline location="right"><bar-style>light-heavy</bar-style><ending number="1" type="stop"/><repeat direction="backward"/></barline>`,
+  );
+  measures.push(
+    `<barline location="left"><ending number="2" type="start"/></barline>` +
+      body(BELLA.second) +
+      `<barline location="right"><bar-style>light-heavy</bar-style><ending number="2" type="stop"/></barline>`,
+  );
+  const xml = scoreXml({ title: "Bella Ciao", composer: "Tradicional italiana", parts: [{ name: "Melodia", program: 73, measures }] });
+  // The pickup bar is incomplete (2 beats): mark it implicit.
+  return xml.replace('<measure number="1">', '<measure number="0" implicit="yes">');
+}
+
+writeFileSync(join(here, "bella-ciao.musicxml"), bellaCiao());
 writeFileSync(join(here, "ode-to-joy.musicxml"), odeToJoy());
 writeFileSync(join(here, "ode-lead-sheet.musicxml"), odeLeadSheet());
 writeFileSync(join(here, "twinkle-repeats.musicxml"), twinkleRepeats());

@@ -5,6 +5,7 @@
 
 pub mod charts;
 pub mod migrations;
+pub mod practice;
 pub mod repo;
 pub mod sqlite;
 
@@ -21,5 +22,6 @@ pub enum StorageError {
 pub type Result<T> = std::result::Result<T, StorageError>;
 
 pub use charts::{ChordChartRepository, SqliteChordChartRepository};
+pub use practice::{PracticeRepository, SqlitePracticeRepository};
 pub use repo::ScoreRepository;
 pub use sqlite::{open, open_in_memory, SqliteScoreRepository};

@@ -1,0 +1,323 @@
+//! Practice mode: microphone → note detection → score following → judgements + tempo
+//! control of the accompaniment, and a `PracticeSession` record at the end.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use chrono::Utc;
+use musiquinhas_audio::input::MicInput;
+use musiquinhas_audio::Command;
+use musiquinhas_core::Id;
+use musiquinhas_practice::detect::Detector;
+use musiquinhas_practice::follow::{Action, Conductor, ExpectedNote, Follower, Judgement, Stats};
+use musiquinhas_practice::session::{to_session, RunSummary};
+use musiquinhas_storage::PracticeRepository;
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, Manager, State};
+
+use crate::state::AppState;
+
+type CmdResult<T> = Result<T, String>;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoteDto {
+    tick: u64,
+    pitch: u8,
+    id: String,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PracticeOptions {
+    score_id: Id,
+    notes: Vec<NoteDto>,
+    /// Engine tracks of the part the musician plays (muted while practicing).
+    tracks: Vec<u8>,
+    ppq: u32,
+    follow_tempo: bool,
+    wait_for_me: bool,
+    count_in: bool,
+    instrument: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct JudgementDto {
+    index: usize,
+    id: String,
+    verdict: musiquinhas_practice::follow::Verdict,
+    played: Option<f32>,
+    expected: u8,
+    error_beats: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Live {
+    level_db: f32,
+    speed: f64,
+    waiting: bool,
+    pitch: Option<f32>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PracticeResult {
+    session_id: Option<Id>,
+    stats: Stats,
+    duration_s: f64,
+    bpm: f64,
+}
+
+pub struct Run {
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<PracticeResult>>,
+}
+
+#[derive(Default)]
+pub struct PracticeState {
+    run: Mutex<Option<Run>>,
+}
+
+#[tauri::command]
+pub fn practice_start(
+    opts: PracticeOptions,
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> CmdResult<String> {
+    let mut slot = state.practice.run.lock().map_err(|e| e.to_string())?;
+    if slot.is_some() {
+        return Err("Já existe uma prática em andamento".into());
+    }
+    let engine = state.audio()?;
+    let mic = MicInput::start().map_err(|e| format!("Microfone: {e}"))?;
+    let device = mic.device.clone();
+
+    for &t in &opts.tracks {
+        engine
+            .send(Command::SetMute {
+                track: t,
+                muted: true,
+            })
+            .map_err(|e| e.to_string())?;
+    }
+    engine
+        .send(Command::SetCountIn(opts.count_in))
+        .map_err(|e| e.to_string())?;
+    engine.send(Command::Play).map_err(|e| e.to_string())?;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let stop2 = stop.clone();
+    let handle = std::thread::Builder::new()
+        .name("practice".into())
+        .spawn(move || run(app, mic, opts, stop2))
+        .map_err(|e| e.to_string())?;
+    *slot = Some(Run {
+        stop,
+        handle: Some(handle),
+    });
+    Ok(device)
+}
+
+#[tauri::command]
+pub fn practice_stop(state: State<'_, AppState>) -> CmdResult<PracticeResult> {
+    let run = state
+        .practice
+        .run
+        .lock()
+        .map_err(|e| e.to_string())?
+        .take()
+        .ok_or("Nenhuma prática em andamento")?;
+    run.stop.store(true, Ordering::Relaxed);
+    let mut run = run;
+    run.handle
+        .take()
+        .ok_or("prática sem thread")?
+        .join()
+        .map_err(|_| "a prática terminou com erro".into())
+}
+
+fn run(
+    app: AppHandle,
+    mic: MicInput,
+    opts: PracticeOptions,
+    stop: Arc<AtomicBool>,
+) -> PracticeResult {
+    let state = app.state::<AppState>();
+    let Ok(engine) = state.audio() else {
+        return PracticeResult {
+            session_id: None,
+            stats: Stats::default(),
+            duration_s: 0.0,
+            bpm: 0.0,
+        };
+    };
+    let shared = engine.shared();
+    let mut follower = Follower::new(
+        opts.notes
+            .iter()
+            .map(|n| ExpectedNote {
+                tick: n.tick,
+                pitch: n.pitch,
+                id: n.id.clone(),
+            })
+            .collect(),
+        opts.ppq,
+    );
+    let expected: Vec<(String, u8)> = follower
+        .notes()
+        .iter()
+        .map(|n| (n.id.clone(), n.pitch))
+        .collect();
+    let mut detector = Detector::new(mic.sample_rate);
+    let speed0 = 1.0;
+    let mut conductor = Conductor::new(opts.follow_tempo, opts.wait_for_me, speed0);
+    let started = Utc::now();
+    let t0 = Instant::now();
+    let mut buf: Vec<f32> = Vec::with_capacity(8192);
+    let mut consumed: u64 = 0; // samples fed to the detector
+    let mut waiting = false;
+    let mut last_live = Instant::now();
+    let mut last_pitch: Option<f32> = None;
+    let mut bpm_sum = 0.0;
+    let mut bpm_n = 0u64;
+    let ended_at_start = shared.ended_seq.load(Ordering::Relaxed);
+    let sr = f64::from(mic.sample_rate);
+
+    let emit = |j: &Judgement| {
+        let (id, pitch) = expected.get(j.index).cloned().unwrap_or_default();
+        let _ = app.emit(
+            "practice://judgement",
+            JudgementDto {
+                index: j.index,
+                id,
+                verdict: j.verdict,
+                played: j.played,
+                expected: pitch,
+                error_beats: j.error_beats,
+            },
+        );
+    };
+
+    while !stop.load(Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_millis(8));
+        buf.clear();
+        mic.read(&mut buf);
+        let now_s = t0.elapsed().as_secs_f64();
+        let pos = shared.position();
+        let bpm = shared.bpm().max(1.0); // already includes the speed
+        let tps_now = bpm * f64::from(opts.ppq) / 60.0;
+        let playing = shared.playing.load(Ordering::Relaxed);
+        let counting = shared.counting_in.load(Ordering::Relaxed);
+        if playing && !counting {
+            bpm_sum += bpm;
+            bpm_n += 1;
+        }
+
+        let onsets = detector.push(&buf);
+        consumed += buf.len() as u64;
+        for o in onsets {
+            last_pitch = Some(o.midi);
+            if counting {
+                continue;
+            }
+            // How long ago the note started, including capture latency.
+            let age = (consumed as f64 / sr - o.time) + mic.latency_s();
+            let tick = if playing { pos - age * tps_now } else { pos };
+            let judged = follower.on_onset(tick.max(0.0), o.midi, now_s - age);
+            for j in &judged {
+                emit(j);
+            }
+            if waiting && !judged.is_empty() {
+                // The awaited note arrived: continue from it.
+                waiting = false;
+                let _ = engine.send(Command::Play);
+            }
+        }
+
+        if playing && !counting {
+            for j in follower.expire(pos) {
+                emit(&j);
+            }
+            let written_tps = tps_now / conductor.speed().max(0.01);
+            match conductor.update(&follower, pos, now_s, written_tps) {
+                Action::Speed(s) => {
+                    let _ = engine.send(Command::SetSpeed(s));
+                }
+                Action::Wait(tick) if !waiting => {
+                    waiting = true;
+                    let _ = engine.send(Command::Pause);
+                    let _ = engine.send(Command::Seek(tick as f64));
+                }
+                Action::Wait(_) => {}
+            }
+        }
+
+        if last_live.elapsed() >= Duration::from_millis(50) {
+            last_live = Instant::now();
+            let _ = app.emit(
+                "practice://live",
+                Live {
+                    level_db: detector.level_db,
+                    speed: conductor.speed(),
+                    waiting,
+                    pitch: last_pitch,
+                },
+            );
+        }
+
+        // Song finished on its own.
+        if shared.ended_seq.load(Ordering::Relaxed) != ended_at_start {
+            for j in follower.expire(f64::MAX) {
+                emit(&j);
+            }
+            let _ = app.emit("practice://finished", ());
+            break;
+        }
+    }
+
+    // Restore the musician's part and stop.
+    let _ = engine.send(Command::Pause);
+    let _ = engine.send(Command::SetSpeed(1.0));
+    for &t in &opts.tracks {
+        let _ = engine.send(Command::SetMute {
+            track: t,
+            muted: false,
+        });
+    }
+    drop(mic);
+
+    let stats = follower.stats();
+    let ended = Utc::now();
+    let avg_bpm = if bpm_n > 0 {
+        bpm_sum / bpm_n as f64
+    } else {
+        0.0
+    };
+    let duration_s = t0.elapsed().as_secs_f64();
+    let mut session_id = None;
+    // Very short runs (an accidental click) are not recorded.
+    if duration_s >= 10.0 {
+        let session = to_session(&RunSummary {
+            score_id: opts.score_id,
+            started_at: started,
+            ended_at: ended,
+            bpm: avg_bpm,
+            instrument: opts.instrument.clone(),
+            loops: Vec::new(),
+            stats: Some(stats.clone()),
+        });
+        if state.practice_sessions.insert(&session).is_ok() {
+            session_id = Some(session.meta.id);
+        }
+    }
+    PracticeResult {
+        session_id,
+        stats,
+        duration_s,
+        bpm: avg_bpm,
+    }
+}

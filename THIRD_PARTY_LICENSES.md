@@ -29,6 +29,7 @@ Componentes **empacotados** no app (vão para o instalador). Dependências apena
 | rustysynth | MIT | synth de SoundFont |
 | cpal | Apache-2.0 | saída de áudio |
 | rtrb | MIT / Apache-2.0 | filas sem lock para a thread de áudio |
+| pitch-detection (+ rustfft) | MIT / Apache-2.0 | detecção de altura no modo Praticar |
 | zip | MIT | leitura de .mxl |
 | quick-xml | MIT | metadados do MusicXML |
 | sha2 | MIT / Apache-2.0 | hash dos arquivos importados |
@@ -52,7 +53,6 @@ A lista completa de crates transitivas será gerada com `cargo about` na Fase 7.
 | Componente | Licença | Fase | Observação |
 |---|---|---|---|
 | ECharts | Apache-2.0 | 5 | |
-| pitch-detection | MIT | 4 | |
 
 ## Módulos opcionais (baixados pelo usuário, não vão no instalador)
 

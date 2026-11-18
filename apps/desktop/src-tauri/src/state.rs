@@ -4,7 +4,9 @@ use std::sync::{Mutex, OnceLock};
 
 use musiquinhas_audio::AudioEngine;
 use musiquinhas_import::pdf::PdfiumLib;
-use musiquinhas_storage::{migrations, SqliteChordChartRepository, SqliteScoreRepository};
+use musiquinhas_storage::{
+    migrations, SqliteChordChartRepository, SqlitePracticeRepository, SqliteScoreRepository,
+};
 
 /// Process-wide state shared by commands.
 pub struct AppState {
@@ -12,6 +14,8 @@ pub struct AppState {
     pub schema_version: u32,
     pub scores: SqliteScoreRepository,
     pub charts: SqliteChordChartRepository,
+    pub practice_sessions: SqlitePracticeRepository,
+    pub practice: crate::practice::PracticeState,
     /// MIDI of the loaded score, to rebuild it with an accompaniment.
     pub last_midi: Mutex<Option<Vec<u8>>>,
     /// Opened on a background thread (device init can take ~0.5 s) so the window
@@ -37,12 +41,15 @@ impl AppState {
         let db = data_dir.join("musiquinhas.db");
         let conn = musiquinhas_storage::open(&db)?;
         let charts = SqliteChordChartRepository::new(musiquinhas_storage::open(&db)?);
+        let practice_sessions = SqlitePracticeRepository::new(musiquinhas_storage::open(&db)?);
         let schema_version = migrations::current_version(&conn)?;
         Ok(Self {
             data_dir: data_dir.to_path_buf(),
             schema_version,
             scores: SqliteScoreRepository::new(conn),
             charts,
+            practice_sessions,
+            practice: Default::default(),
             last_midi: Mutex::new(None),
             audio: OnceLock::new(),
             soundfont,

@@ -6,6 +6,7 @@
 //! - [`output`]: cpal output stream + rustysynth SoundFont synthesizer.
 
 pub mod accomp;
+pub mod input;
 pub mod midi;
 pub mod output;
 pub mod player;

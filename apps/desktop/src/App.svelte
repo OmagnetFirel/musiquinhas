@@ -21,7 +21,10 @@
 
   const entry = $derived(NAV.find((n) => n.id === router.current) ?? NAV[0]!);
   const wide = $derived(
-    router.current === "player" || router.current === "review" || router.current === "chart",
+    router.current === "player" ||
+      router.current === "practice" ||
+      router.current === "review" ||
+      router.current === "chart",
   );
 </script>
 
@@ -31,7 +34,7 @@
     <main data-scroll class="min-w-0 flex-1 overflow-y-auto px-10 py-8">
       <div class="mx-auto {wide ? 'max-w-7xl' : 'max-w-5xl'}">
         <!-- Player stays mounted so the engraving survives navigation. -->
-        <div hidden={router.current !== "player"}><Player /></div>
+        <div hidden={router.current !== "player" && router.current !== "practice"}><Player /></div>
         {#if router.current === "library"}
           <Library />
         {:else if router.current === "import"}
@@ -42,7 +45,7 @@
           <Review />
         {:else if router.current === "settings"}
           <Settings />
-        {:else if router.current !== "player"}
+        {:else if router.current !== "player" && router.current !== "practice"}
           <Placeholder
             title={entry.label}
             description={`screens.${router.current}` as MessageKey}

@@ -71,7 +71,8 @@ class PlayerStore {
   accompaniment = $state(false);
   accompPattern = $state("block");
   accompProgram = $state(0);
-  private rawTimemap: RawTimemapEntry[] = [];
+  /** Raw Verovio timemap of the current render (repeats expanded). */
+  timemap: RawTimemapEntry[] = [];
 
   private pageWidth = 0;
   private listening = false;
@@ -174,7 +175,7 @@ class PlayerStore {
       return;
     }
     this.timeline = buildTimeline(result.timemap);
-    this.rawTimemap = result.timemap;
+    this.timemap = result.timemap;
     this.timings = result.timings;
     this.rendering = false;
     if (needMidi && result.midi) {
@@ -201,7 +202,7 @@ class PlayerStore {
     }
     try {
       const mei = score.mei ?? (await toMei(score.musicxml));
-      this.harmony = leadSheetHarmony(mei, this.rawTimemap, this.ppq);
+      this.harmony = leadSheetHarmony(mei, this.timemap, this.ppq);
     } catch {
       this.harmony = [];
     }

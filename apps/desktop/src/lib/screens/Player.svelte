@@ -10,6 +10,7 @@
   import Button from "../components/Button.svelte";
   import Toggle from "../components/Toggle.svelte";
   import ScoreView from "../components/ScoreView.svelte";
+  import PracticePanel from "../components/PracticePanel.svelte";
   import { INSTRUMENTS, INSTRUMENT_GROUPS } from "../instruments";
   import { player, SPEED_MAX, SPEED_MIN, TRANSPOSE_RANGE } from "../player.svelte";
   import { router } from "../router.svelte";
@@ -56,6 +57,10 @@
       </p>
     {/if}
   </header>
+
+  {#if router.current === "practice"}
+    <PracticePanel />
+  {/if}
 
   <!-- Controls -->
   <section

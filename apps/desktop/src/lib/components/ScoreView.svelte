@@ -2,6 +2,9 @@
   import { tick as domTick } from "svelte";
   import { player } from "../player.svelte";
   import { entryAt, nextOnset, onsetAt } from "../verovio/timemap";
+  import { baseId } from "../practice/notes";
+  import { practice } from "../practice.svelte";
+  import type { Verdict } from "../ipc";
 
   const SCALE = 40; // Verovio scale (%): page units = px * 100 / SCALE
 
@@ -72,7 +75,7 @@
     geo = timeline.entries.map((e) => {
       const id = e.on[0];
       if (!id) return null;
-      const el = byId.get(id);
+      const el = byId.get(id) ?? byId.get(baseId(id));
       if (!el) return null;
       const head = el.querySelector(".notehead") ?? el;
       const r = head.getBoundingClientRect();
@@ -89,11 +92,45 @@
     lastEntry = -2;
   }
 
+  // Practice feedback: color + symbol on each judged note (never color alone).
+  const MARK: Record<Verdict, { cls: string; sym: string; label: string }> = {
+    hit: { cls: "pr-hit", sym: "✓", label: "certa" },
+    early: { cls: "pr-timing", sym: "~", label: "adiantada" },
+    late: { cls: "pr-timing", sym: "~", label: "atrasada" },
+    wrong_pitch: { cls: "pr-wrong", sym: "✕", label: "errada" },
+    missed: { cls: "pr-missed", sym: "–", label: "não tocada" },
+  };
+  let marks = $state<{ x: number; y: number; v: Verdict }[]>([]);
+  $effect(() => {
+    // Read synchronously so the effect tracks every key (new judgements).
+    const entries = Object.entries(practice.verdicts);
+    void player.pages;
+    if (!container) return;
+    void domTick().then(() => {
+      if (!container) return;
+      for (const el of Array.from(
+        container.querySelectorAll(".pr-hit, .pr-timing, .pr-wrong, .pr-missed"),
+      )) {
+        el.classList.remove("pr-hit", "pr-timing", "pr-wrong", "pr-missed");
+      }
+      const origin = container.getBoundingClientRect();
+      const next: { x: number; y: number; v: Verdict }[] = [];
+      for (const [id, v] of entries) {
+        const el = byId.get(id);
+        if (!el) continue;
+        el.classList.add(MARK[v].cls);
+        const r = (el.querySelector(".notehead") ?? el).getBoundingClientRect();
+        next.push({ x: r.left + r.width / 2 - origin.left, y: r.top - origin.top - 14, v });
+      }
+      marks = next;
+    });
+  });
+
   function setHighlight(ids: string[]): void {
     for (const el of highlighted) el.classList.remove("is-playing");
     highlighted = [];
     for (const id of ids) {
-      const el = byId.get(id);
+      const el = byId.get(id) ?? byId.get(baseId(id));
       if (el) {
         el.classList.add("is-playing");
         highlighted.push(el);
@@ -190,6 +227,16 @@
       {/if}
     </div>
   {/each}
+  {#each marks as m, i (i)}
+    <span
+      class="mark pointer-events-none absolute -translate-x-1/2 rounded-pill px-1 text-[11px] leading-4 font-semibold {MARK[
+        m.v
+      ].cls}"
+      style="left: {m.x}px; top: {m.y}px"
+      title={MARK[m.v].label}
+      aria-label={MARK[m.v].label}>{MARK[m.v].sym}</span
+    >
+  {/each}
   <div
     bind:this={cursor}
     class="cursor pointer-events-none absolute top-0 left-0 w-0.5 rounded-pill bg-brand opacity-0"
@@ -211,6 +258,33 @@
   }
   .score :global(g.is-playing) {
     color: var(--brand);
+  }
+  .score :global(g.pr-hit) {
+    color: var(--good);
+  }
+  .score :global(g.pr-timing) {
+    color: var(--warning);
+  }
+  .score :global(g.pr-wrong) {
+    color: var(--critical);
+  }
+  .score :global(g.pr-missed) {
+    color: var(--ink-muted);
+  }
+  .mark {
+    background: var(--surface-0);
+  }
+  .mark.pr-hit {
+    color: var(--good);
+  }
+  .mark.pr-timing {
+    color: var(--warning);
+  }
+  .mark.pr-wrong {
+    color: var(--critical);
+  }
+  .mark.pr-missed {
+    color: var(--ink-muted);
   }
   .cursor {
     will-change: transform;
