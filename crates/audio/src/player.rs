@@ -67,6 +67,9 @@ pub enum Command<S> {
     SetSynth(Box<S>),
     Load(Box<Song>),
     Play,
+    /// Plays from the current position without a count-in (practice resuming after
+    /// waiting for the musician).
+    Resume,
     Pause,
     /// Pause and go back to the start (or loop start).
     Stop,
@@ -242,7 +245,12 @@ impl<S: SynthSink> Player<S> {
             Command::Play => {
                 self.stop_preview_notes();
                 self.preview_next = usize::MAX;
-                self.play();
+                self.play(self.count_in);
+            }
+            Command::Resume => {
+                self.stop_preview_notes();
+                self.preview_next = usize::MAX;
+                self.play(false);
             }
             Command::Pause => {
                 self.playing = false;
@@ -361,7 +369,7 @@ impl<S: SynthSink> Player<S> {
         self.preview_frames += frames as u64;
     }
 
-    fn play(&mut self) {
+    fn play(&mut self, count_in: bool) {
         let Some(end) = self.song.as_ref().map(|s| s.end_tick) else {
             return;
         };
@@ -371,7 +379,7 @@ impl<S: SynthSink> Player<S> {
         if self.pos >= end as f64 {
             self.seek_to(0.0);
         }
-        if let (true, Some(song)) = (self.count_in && self.pos >= 0.0, self.song.as_deref()) {
+        if let (true, Some(song)) = (count_in && self.pos >= 0.0, self.song.as_deref()) {
             let meter = song.meter_at(self.pos);
             let beat = beat_ticks(meter, song.ppq) as f64;
             let beats = if meter.denominator == 8 && meter.numerator % 3 == 0 && meter.numerator > 3
@@ -846,6 +854,16 @@ pub(crate) mod tests {
         let pos = p.position();
         assert!((480.0..960.0).contains(&pos), "pos = {pos}");
         assert!(p.is_playing());
+    }
+
+    #[test]
+    fn resume_skips_the_count_in() {
+        let mut p = player();
+        p.handle(Command::SetCountIn(true));
+        p.handle(Command::Seek(480.0));
+        p.handle(Command::Resume);
+        assert!((p.position() - 480.0).abs() < 1e-9, "no count-in bar");
+        assert!(!p.shared.counting_in.load(Ordering::Relaxed));
     }
 
     #[test]

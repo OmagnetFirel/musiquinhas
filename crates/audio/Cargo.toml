@@ -11,6 +11,7 @@ musiquinhas-core.workspace = true
 rustysynth.workspace = true
 cpal.workspace = true
 rtrb.workspace = true
+midir.workspace = true
 thiserror.workspace = true
 
 

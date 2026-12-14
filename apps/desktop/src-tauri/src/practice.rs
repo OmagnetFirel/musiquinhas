@@ -1,5 +1,6 @@
-//! Practice mode: microphone → note detection → score following → judgements + tempo
-//! control of the accompaniment, and a `PracticeSession` record at the end.
+//! Practice mode: microphone (note detection) or MIDI instrument → score following →
+//! judgements + tempo control of the accompaniment, and a `PracticeSession` record at the
+//! end.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -8,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use musiquinhas_audio::input::MicInput;
+use musiquinhas_audio::midi_input::{self, MidiIn, MidiNoteOn};
 use musiquinhas_audio::Command;
 use musiquinhas_core::Id;
 use musiquinhas_practice::detect::Detector;
@@ -39,7 +41,8 @@ pub struct NoteDto {
 pub struct PracticeOptions {
     score_id: Id,
     notes: Vec<NoteDto>,
-    /// Engine tracks of the part the musician plays (muted while practicing).
+    /// Engine tracks muted while practicing: the musician's part, or every track when
+    /// the music should not play along.
     tracks: Vec<u8>,
     ppq: u32,
     follow_tempo: bool,
@@ -48,6 +51,91 @@ pub struct PracticeOptions {
     instrument: String,
     /// The score's written tempo (quarter-note BPM).
     written_bpm: Option<f64>,
+    /// MIDI input name to play on; `None` listens to the microphone.
+    #[serde(default)]
+    midi_input: Option<String>,
+}
+
+/// Where the musician's notes come from.
+enum Source {
+    Mic {
+        mic: MicInput,
+        /// Samples fed to the detector.
+        consumed: u64,
+        buf: Vec<f32>,
+    },
+    Midi {
+        midi: MidiIn,
+        buf: Vec<MidiNoteOn>,
+    },
+}
+
+impl Source {
+    fn open(midi_input: Option<&str>) -> CmdResult<Self> {
+        match midi_input {
+            None => {
+                let mic = MicInput::start().map_err(|e| format!("Microfone: {e}"))?;
+                Ok(Self::Mic {
+                    mic,
+                    consumed: 0,
+                    buf: Vec::with_capacity(8192),
+                })
+            }
+            Some(name) => Ok(Self::Midi {
+                midi: MidiIn::start(Some(name)).map_err(|e| format!("MIDI: {e}"))?,
+                buf: Vec::new(),
+            }),
+        }
+    }
+
+    fn device(&self) -> String {
+        match self {
+            Self::Mic { mic, .. } => mic.device.clone(),
+            Self::Midi { midi, .. } => midi.device.clone(),
+        }
+    }
+
+    /// The microphone's note detector. It is not `Send`, so the practice thread makes it.
+    fn detector(&self) -> Option<Detector> {
+        match self {
+            Self::Mic { mic, .. } => Some(Detector::new(mic.sample_rate)),
+            Self::Midi { .. } => None,
+        }
+    }
+
+    /// New note onsets as (seconds since the note started, MIDI pitch), waiting at most
+    /// `tick`. A MIDI key press returns at once; the microphone is read every `tick`.
+    fn poll(&mut self, detector: Option<&mut Detector>, out: &mut Vec<(f64, f32)>, tick: Duration) {
+        out.clear();
+        match self {
+            Self::Mic { mic, consumed, buf } => {
+                std::thread::sleep(tick);
+                buf.clear();
+                mic.read(buf);
+                let Some(detector) = detector else { return };
+                let onsets = detector.push(buf);
+                *consumed += buf.len() as u64;
+                let rate = f64::from(mic.sample_rate);
+                for o in onsets {
+                    // Including capture latency.
+                    out.push(((*consumed as f64 / rate - o.time) + mic.latency_s(), o.midi));
+                }
+            }
+            Self::Midi { midi, buf } => {
+                buf.clear();
+                midi.wait(tick, buf);
+                for n in buf.iter() {
+                    out.push((n.at.elapsed().as_secs_f64(), f32::from(n.key)));
+                }
+            }
+        }
+    }
+}
+
+/// MIDI inputs the OS exposes now (USB, or Bluetooth LE once paired in the system).
+#[tauri::command]
+pub fn midi_inputs() -> CmdResult<Vec<String>> {
+    midi_input::list_inputs().map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -64,7 +152,8 @@ struct JudgementDto {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Live {
-    level_db: f32,
+    /// `None` with a MIDI instrument.
+    level_db: Option<f32>,
     speed: f64,
     waiting: bool,
     pitch: Option<f32>,
@@ -81,6 +170,7 @@ pub struct PracticeResult {
 
 pub struct Run {
     stop: Arc<AtomicBool>,
+    restart: Arc<AtomicBool>,
     handle: Option<JoinHandle<PracticeResult>>,
 }
 
@@ -100,8 +190,10 @@ pub fn practice_start(
         return Err("Já existe uma prática em andamento".into());
     }
     let engine = state.audio()?;
-    let mic = MicInput::start().map_err(|e| format!("Microfone: {e}"))?;
-    let device = mic.device.clone();
+    let source = Source::open(opts.midi_input.as_deref())?;
+    let device = source.device();
+    // Where "start over" goes back to.
+    let start_tick = engine.shared().position().max(0.0);
 
     for &t in &opts.tracks {
         engine
@@ -118,15 +210,27 @@ pub fn practice_start(
 
     let stop = Arc::new(AtomicBool::new(false));
     let stop2 = stop.clone();
+    let restart = Arc::new(AtomicBool::new(false));
+    let restart2 = restart.clone();
     let handle = std::thread::Builder::new()
         .name("practice".into())
-        .spawn(move || run(app, mic, opts, stop2))
+        .spawn(move || run(app, source, opts, stop2, restart2, start_tick))
         .map_err(|e| e.to_string())?;
     *slot = Some(Run {
         stop,
+        restart,
         handle: Some(handle),
     });
     Ok(device)
+}
+
+/// Starts the running practice over: back to where it began, every mark cleared.
+#[tauri::command]
+pub fn practice_restart(state: State<'_, AppState>) -> CmdResult<()> {
+    let slot = state.practice.run.lock().map_err(|e| e.to_string())?;
+    let run = slot.as_ref().ok_or("Nenhuma prática em andamento")?;
+    run.restart.store(true, Ordering::Relaxed);
+    Ok(())
 }
 
 #[tauri::command]
@@ -149,9 +253,11 @@ pub fn practice_stop(state: State<'_, AppState>) -> CmdResult<PracticeResult> {
 
 fn run(
     app: AppHandle,
-    mic: MicInput,
+    mut source: Source,
     opts: PracticeOptions,
     stop: Arc<AtomicBool>,
+    restart: Arc<AtomicBool>,
+    start_tick: f64,
 ) -> PracticeResult {
     let state = app.state::<AppState>();
     let Ok(engine) = state.audio() else {
@@ -163,29 +269,33 @@ fn run(
         };
     };
     let shared = engine.shared();
-    let mut follower = Follower::new(
-        opts.notes
-            .iter()
-            .map(|n| ExpectedNote {
-                tick: n.tick,
-                pitch: n.pitch,
-                id: n.id.clone(),
-            })
-            .collect(),
-        opts.ppq,
-    );
+    let notes = opts
+        .notes
+        .iter()
+        .map(|n| ExpectedNote {
+            tick: n.tick,
+            pitch: n.pitch,
+            id: n.id.clone(),
+        })
+        .collect();
+    // A MIDI instrument gives exact notes, chords included.
+    let mut follower = match source {
+        Source::Mic { .. } => Follower::new(notes, opts.ppq),
+        Source::Midi { .. } => Follower::polyphonic(notes, opts.ppq),
+    };
+    follower.early_is_hit = opts.wait_for_me;
+    follower.strict = opts.wait_for_me;
     let expected: Vec<(String, u8)> = follower
         .notes()
         .iter()
         .map(|n| (n.id.clone(), n.pitch))
         .collect();
-    let mut detector = Detector::new(mic.sample_rate);
     let speed0 = 1.0;
     let mut conductor = Conductor::new(opts.follow_tempo, opts.wait_for_me, speed0);
     let started = Utc::now();
     let t0 = Instant::now();
-    let mut buf: Vec<f32> = Vec::with_capacity(8192);
-    let mut consumed: u64 = 0; // samples fed to the detector
+    let mut onsets: Vec<(f64, f32)> = Vec::new();
+    let mut detector = source.detector();
     let mut waiting = false;
     let mut last_live = Instant::now();
     let mut last_pitch: Option<f32> = None;
@@ -199,7 +309,6 @@ fn run(
         .is_none_or(|n| shared.position() <= n.tick as f64);
     let mut waits = 0u32;
     let mut reached_end = false;
-    let sr = f64::from(mic.sample_rate);
 
     let emit = |j: &Judgement| {
         let (id, pitch) = expected.get(j.index).cloned().unwrap_or_default();
@@ -217,9 +326,21 @@ fn run(
     };
 
     while !stop.load(Ordering::Relaxed) {
-        std::thread::sleep(Duration::from_millis(8));
-        buf.clear();
-        mic.read(&mut buf);
+        source.poll(detector.as_mut(), &mut onsets, Duration::from_millis(8));
+        if restart.swap(false, Ordering::Relaxed) {
+            // Notes played before the restart go away with the old marks.
+            onsets.clear();
+            follower.reset();
+            conductor = Conductor::new(opts.follow_tempo, opts.wait_for_me, speed0);
+            waiting = false;
+            waits = 0;
+            let _ = engine.send(Command::Pause);
+            let _ = engine.send(Command::SetSpeed(speed0));
+            let _ = engine.send(Command::Seek(start_tick));
+            let _ = engine.send(Command::Play);
+            let _ = app.emit("practice://restart", ());
+            continue;
+        }
         let now_s = t0.elapsed().as_secs_f64();
         let pos = shared.position();
         let bpm = shared.bpm().max(1.0); // already includes the speed
@@ -231,24 +352,35 @@ fn run(
             bpm_n += 1;
         }
 
-        let onsets = detector.push(&buf);
-        consumed += buf.len() as u64;
-        for o in onsets {
-            last_pitch = Some(o.midi);
+        for &(age, pitch) in &onsets {
+            last_pitch = Some(pitch);
             if counting {
                 continue;
             }
-            // How long ago the note started, including capture latency.
-            let age = (consumed as f64 / sr - o.time) + mic.latency_s();
+            // `age`: how long ago the note started.
             let tick = if playing { pos - age * tps_now } else { pos };
-            let judged = follower.on_onset(tick.max(0.0), o.midi, now_s - age);
+            let judged = follower.on_onset(tick.max(0.0), pitch, now_s - age);
             for j in &judged {
                 emit(j);
             }
-            if waiting && !judged.is_empty() {
-                // The awaited note arrived: continue from it.
+            // Waiting for the musician: the music goes where they are, at once.
+            let ahead = judged
+                .iter()
+                .filter(|j| !matches!(j.verdict, Verdict::WrongPitch | Verdict::Missed))
+                .filter_map(|j| follower.notes().get(j.index))
+                .map(|n| n.tick as f64)
+                .fold(f64::NAN, f64::max);
+            if opts.wait_for_me && ahead > pos {
+                let _ = engine.send(Command::Seek(ahead));
+            }
+            // The awaited note (every note of a chord) is done: continue at once, without a
+            // new count-in. A wrong note keeps the music waiting.
+            let done = follower
+                .next_expected()
+                .is_none_or(|n| n.tick as f64 > ahead.max(pos));
+            if waiting && done && !judged.is_empty() {
                 waiting = false;
-                let _ = engine.send(Command::Play);
+                let _ = engine.send(Command::Resume);
             }
         }
 
@@ -276,7 +408,8 @@ fn run(
             let _ = app.emit(
                 "practice://live",
                 Live {
-                    level_db: detector.level_db,
+                    // The level meter is for the microphone only.
+                    level_db: detector.as_ref().map(|d| d.level_db),
                     speed: conductor.speed(),
                     waiting,
                     pitch: last_pitch,
@@ -304,7 +437,7 @@ fn run(
             muted: false,
         });
     }
-    drop(mic);
+    drop(source);
 
     let stats = follower.stats();
     let measure_of: std::collections::HashMap<&str, u32> = opts

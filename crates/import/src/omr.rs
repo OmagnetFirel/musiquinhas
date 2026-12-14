@@ -112,8 +112,16 @@ impl Audiveris {
         std::fs::create_dir_all(work_dir).map_err(io)?;
 
         let mut cmd = Command::new(&self.exe);
-        cmd.arg("-batch")
-            .arg("-export")
+        cmd.arg("-batch");
+        // Off by default in Audiveris: chord symbols (lead sheets) and lyrics. The OCR
+        // language stays English: adding Portuguese loses tempo marks (corpus, ADR 0022).
+        for constant in [
+            "org.audiveris.omr.sheet.ProcessingSwitches.chordNames=true",
+            "org.audiveris.omr.sheet.ProcessingSwitches.lyrics=true",
+        ] {
+            cmd.arg("-constant").arg(constant);
+        }
+        cmd.arg("-export")
             .arg("-output")
             .arg(work_dir)
             .arg("--")

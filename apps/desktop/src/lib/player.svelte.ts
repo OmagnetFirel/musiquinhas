@@ -66,8 +66,10 @@ class PlayerStore {
   chartTitle = $state<string | null>(null);
   chartId = $state<string | null>(null);
 
-  /** Lead-sheet accompaniment generated from the score's chord symbols. */
+  /** Chord symbols written in the score (lead sheets). */
   harmony = $state<ChordEvent[]>([]);
+  /** Chords in use: the score's, or generated/reharmonized ones (docs/adr/0024). */
+  chords = $state<ChordEvent[]>([]);
   accompaniment = $state(false);
   accompPattern = $state("block");
   accompProgram = $state(0);
@@ -131,6 +133,7 @@ class PlayerStore {
     this.song = null;
     this.parts = [];
     this.harmony = [];
+    this.chords = [];
     this.accompaniment = false;
     this.pages = [];
     this.timeline = null;
@@ -206,16 +209,26 @@ class PlayerStore {
     } catch {
       this.harmony = [];
     }
+    if (!this.chords.length) this.chords = this.harmony;
+  }
+
+  /** Switches the chords in use; the accompaniment follows if it is on. */
+  async useChords(events: ChordEvent[]): Promise<void> {
+    this.chords = events;
+    if (this.accompaniment || !events.length) await this.setAccompaniment(this.accompaniment);
   }
 
   /** Turns the generated accompaniment on/off or applies new pattern/instrument. */
   async setAccompaniment(on: boolean, pattern?: string, program?: number): Promise<void> {
     if (pattern !== undefined) this.accompPattern = pattern;
     if (program !== undefined) this.accompProgram = program;
-    this.accompaniment = on && this.harmony.length > 0;
+    const wasOn = this.accompaniment;
+    this.accompaniment = on && this.chords.length > 0;
+    if (!wasOn && !this.accompaniment) return;
+    const events = this.chords.map(({ tick, ticks, symbol }) => ({ tick, ticks, symbol }));
     const song = await api.accompany(
       this.accompaniment
-        ? { events: this.harmony, pattern: this.accompPattern, program: this.accompProgram }
+        ? { events, pattern: this.accompPattern, program: this.accompProgram }
         : null,
     );
     this.song = song;
@@ -279,6 +292,14 @@ class PlayerStore {
     if (!part) return;
     part.muted = !part.muted;
     await Promise.all(part.tracks.map((t) => api.setMute(t, part.muted)));
+  }
+
+  /** Sends every part's mute state to the engine again. */
+  async applyMutes(): Promise<void> {
+    if (!hasBackend()) return;
+    await Promise.all(
+      this.parts.flatMap((p) => p.tracks.map((t) => api.setMute(t, p.muted))),
+    ).catch(() => undefined);
   }
 
   async toggleSolo(partIndex: number): Promise<void> {

@@ -1,6 +1,6 @@
 # 0012 — Trabalho futuro: importador "vetorial" de PDFs com fontes SMuFL
 
-- **Status:** proposto (não implementar agora)
+- **Status:** implementado no ADR 0023
 - **Data:** 2026-11-17
 
 ## Contexto

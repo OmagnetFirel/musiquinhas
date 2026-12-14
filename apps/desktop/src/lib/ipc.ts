@@ -43,6 +43,8 @@ export interface PdfInspection {
   reasons: string[];
   raster: boolean;
   pagesWithStaves: number[];
+  /** Notation-program PDF (SMuFL music font): read directly, without the OMR module. */
+  vector: boolean;
 }
 
 export interface OmrStatus {
@@ -115,6 +117,16 @@ export async function getAppInfo(): Promise<AppInfo | null> {
   return invoke<AppInfo>("app_info");
 }
 
+/** Milliseconds from process start until the interface is mounted. */
+export function appReady(): Promise<number> {
+  // performance.now(): time since this page started loading in the WebView.
+  return invoke<number>("app_ready", { pageMs: performance.now() });
+}
+
+export function appLicenses(): Promise<string> {
+  return invoke<string>("app_licenses");
+}
+
 export const api = {
   importScore: (path: string) =>
     invoke<{ score: ScoreSummary; duplicate: boolean }>("import_score", { path }),
@@ -139,6 +151,8 @@ export const api = {
   setCountIn: (on: boolean) => invoke<void>("player_set_count_in", { on }),
 
   audioStatus: () => invoke<AudioStatus>("audio_status"),
+  /** Starts the audio engine in the background if needed (it is not started at launch). */
+  warmupAudio: () => invoke<void>("audio_warmup"),
 
   pdfInspect: (path: string) => invoke<PdfInspection>("pdf_inspect", { path }),
   pdfPageImage: (path: string, page: number, width: number) =>
@@ -167,6 +181,10 @@ export const api = {
     invoke<SongInfo>("chart_play", { accompaniment, bpm, meter }),
   accompany: (accompaniment: Accompaniment | null) =>
     invoke<SongInfo>("player_accompany", { accompaniment }),
+
+  harmonize: (request: HarmonizeRequest) => invoke<HarmonizeResponse>("harmonize", { request }),
+  chordShapes: (symbols: string[], instrument: string, options: InstrumentOptions) =>
+    invoke<(ChordDiagram | null)[]>("chord_shapes", { symbols, instrument, options }),
 };
 
 export function onPosition(cb: (p: PositionEvent) => void): Promise<UnlistenFn> {
@@ -260,6 +278,81 @@ export interface HarmonyResult {
   items: ChordAnalysis[];
 }
 
+// ---- Harmonization (docs/adr/0024) ---------------------------------------------------
+
+export type HarmonyStyle = "simple" | "popular" | "jazz";
+export type HarmonyDensity = "bar" | "half" | "beat";
+export type ChordRole = "root" | "third" | "fifth" | "seventh" | "tension" | "bass";
+export type Motion =
+  | "start"
+  | "end"
+  | "authentic_cadence"
+  | "plagal_cadence"
+  | "half_cadence"
+  | "deceptive_cadence"
+  | "fifth_down"
+  | "secondary_resolution"
+  | "tritone_resolution"
+  | "passing"
+  | "key_change";
+
+export type Substitution =
+  | { kind: "color"; from: string }
+  | { kind: "ii_v"; target: string }
+  | { kind: "secondary_dominant"; target: string }
+  | { kind: "tritone"; from: string }
+  | { kind: "passing_diminished"; to: string };
+
+export interface HarmonyWhy {
+  key: string;
+  degree: string;
+  function: "tonic" | "subdominant" | "dominant" | null;
+  relation: "diatonic" | "secondary_dominant" | "borrowed" | null;
+  support: { pc: number; name: string; role: ChordRole; share: number }[];
+  fit: number;
+  motion: Motion | null;
+  substitution: Substitution | null;
+}
+
+export interface HarmonyEvent {
+  tick: number;
+  ticks: number;
+  symbol: string;
+  why: HarmonyWhy;
+}
+
+export interface HarmonizeRequest {
+  mode: "create" | "reharm";
+  style: HarmonyStyle;
+  density: HarmonyDensity;
+  key: string | null;
+  bars: number[];
+  chords?: { tick: number; ticks: number; symbol: string }[];
+}
+
+export interface HarmonizeResponse {
+  keys: { tick: number; key: string }[];
+  suggestions: HarmonyEvent[][];
+  micros: number;
+}
+
+export type LeftHand = "bass" | "bass_fifth" | "octave";
+
+export interface InstrumentOptions {
+  left: LeftHand;
+}
+
+export interface KeyNote {
+  midi: number;
+  hand: "left" | "right";
+  finger: number;
+  role: ChordRole;
+  name: string;
+}
+
+/** How to play one chord; `kind` picks the drawing (more instruments later). */
+export type ChordDiagram = { kind: "keyboard"; notes: KeyNote[] };
+
 export interface Accompaniment {
   events: { tick: number; ticks: number; symbol: string }[];
   pattern: string;
@@ -293,6 +386,8 @@ export interface PracticeOptions {
   instrument: string;
   /** The score's written tempo, for the "reached the original tempo" milestone. */
   writtenBpm: number | null;
+  /** MIDI input to play on; `null` listens to the microphone. */
+  midiInput: string | null;
 }
 
 export interface PracticeResult {
@@ -312,7 +407,8 @@ export interface JudgementEvent {
 }
 
 export interface PracticeLive {
-  levelDb: number;
+  /** Microphone level; `null` with a MIDI instrument. */
+  levelDb: number | null;
   speed: number;
   waiting: boolean;
   pitch: number | null;
@@ -321,17 +417,23 @@ export interface PracticeLive {
 export const practiceApi = {
   start: (opts: PracticeOptions) => invoke<string>("practice_start", { opts }),
   stop: () => invoke<PracticeResult>("practice_stop"),
+  /** Starts the running practice over from where it began. */
+  restart: () => invoke<void>("practice_restart"),
+  /** MIDI inputs the OS exposes (USB, or Bluetooth once paired in the system). */
+  midiInputs: () => invoke<string[]>("midi_inputs"),
 };
 
 export function onPractice(handlers: {
   judgement: (j: JudgementEvent) => void;
   live: (l: PracticeLive) => void;
   finished: () => void;
+  restart: () => void;
 }): Promise<UnlistenFn[]> {
   return Promise.all([
     listen<JudgementEvent>("practice://judgement", (e) => handlers.judgement(e.payload)),
     listen<PracticeLive>("practice://live", (e) => handlers.live(e.payload)),
     listen("practice://finished", () => handlers.finished()),
+    listen("practice://restart", () => handlers.restart()),
   ]);
 }
 

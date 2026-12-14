@@ -60,8 +60,10 @@ impl AppState {
         })
     }
 
-    /// Starts the audio engine. Call once, off the main thread.
-    pub fn start_audio(&self) {
+    /// Opens the output stream and starts loading the SoundFont (~0.5 s, the samples are
+    /// ~32 MB). Not done at launch: idle memory stays low, and the UI warms it up as soon as
+    /// a screen that plays something opens (`audio_warmup`).
+    fn open_audio(&self) -> Result<AudioEngine, String> {
         let audio = match &self.soundfont {
             Some(sf) => AudioEngine::start(sf).map_err(|e| e.to_string()),
             None => Err("SoundFont padrão não encontrado. Rode `pnpm fetch:soundfont`.".into()),
@@ -69,13 +71,19 @@ impl AppState {
         if let Err(e) = &audio {
             eprintln!("audio disabled: {e}");
         }
-        let _ = self.audio.set(audio);
+        audio
     }
 
+    /// The engine if it was already started (never starts it).
+    pub fn audio_if_started(&self) -> Option<Result<&AudioEngine, &String>> {
+        self.audio.get().map(Result::as_ref)
+    }
+
+    /// The engine, starting it on first use (concurrent callers wait for the same start).
     pub fn audio(&self) -> Result<&AudioEngine, String> {
-        match self.audio.get() {
-            Some(r) => r.as_ref().map_err(Clone::clone),
-            None => Err("O áudio ainda está iniciando, tente de novo em instantes".into()),
-        }
+        self.audio
+            .get_or_init(|| self.open_audio())
+            .as_ref()
+            .map_err(Clone::clone)
     }
 }

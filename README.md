@@ -10,6 +10,32 @@ App desktop **aberto e gratuito** que lê uma partitura em PDF e a toca em qualq
 - **Offline-first.** A internet só é usada para baixar módulos opcionais, sempre por iniciativa sua.
 - **Executável nativo** para Windows, macOS e Linux (Tauri 2).
 
+## Instalando
+
+Baixe o instalador da sua plataforma na página de releases do projeto:
+
+| Sistema | Arquivo |
+|---|---|
+| Windows 10/11 | `Musiquinhas_x.y.z_x64-setup.exe` (recomendado) ou `.msi` |
+| macOS (Apple Silicon ou Intel) | `Musiquinhas_x.y.z_aarch64.dmg` ou `_x64.dmg` |
+| Linux | `.AppImage` (qualquer distribuição) ou `.deb` (Debian/Ubuntu) |
+
+Depois de instalado, o app funciona **sem internet**. O reconhecimento de partituras escaneadas (Audiveris) e o de cifras (Tesseract) são módulos opcionais, baixados em Configurações só se você quiser.
+
+Enquanto os instaladores não forem assinados digitalmente:
+
+- **Windows:** o SmartScreen pode avisar que o app não é reconhecido. Clique em **Mais informações → Executar assim mesmo**.
+- **macOS:** na primeira vez, clique no app com o botão direito e escolha **Abrir**.
+
+### Gerando os instaladores
+
+```bash
+pnpm fetch:resources
+pnpm tauri build
+```
+
+Os instaladores ficam em `target/release/bundle/`. Para gerar os das três plataformas, crie uma tag `v*`: o workflow `release.yml` compila tudo e publica um release em rascunho. No Windows, `scripts/measure.ps1` mede a abertura e a memória em repouso do build.
+
 ## Rodando localmente
 
 Pré-requisitos:
@@ -35,7 +61,7 @@ pnpm verify
 ```
 apps/desktop        Tauri 2 (src-tauri em Rust) + interface Svelte 5
 crates/core         domínio puro: modelos e regras, sem I/O
-crates/audio        engine de áudio (sequenciador, synth, metrônomo, microfone)
+crates/audio        engine de áudio (sequenciador, synth, metrônomo, microfone, MIDI)
 crates/import       importação: MusicXML, PDF → OMR, cifra → OCR
 crates/storage      SQLite, migrations, repositórios
 crates/practice     sessões de prática e métricas

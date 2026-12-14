@@ -107,8 +107,10 @@
     { id: "book", label: t("pdf.kind.book") },
     { id: "chord_chart", label: t("pdf.kind.chord_chart") },
   ];
+  // Notation-program PDFs are read directly; scans and chord charts need the module.
+  const vector = $derived(!!omr.inspection?.vector && omr.kind !== "chord_chart");
   const ready = $derived(
-    !!omr.status?.installed && (omr.kind !== "chord_chart" || !!omr.status.ocrReady),
+    vector || (!!omr.status?.installed && (omr.kind !== "chord_chart" || !!omr.status.ocrReady)),
   );
   const canConvert = $derived(ready && !running && (omr.kind !== "book" || page !== null));
 </script>
@@ -185,6 +187,9 @@
   {#if omr.inspection}
     {#if omr.kind === "chord_chart" && ready && !running}
       <p class="mb-4 text-sm text-ink-2">{t("pdf.chordChartHint")}</p>
+    {/if}
+    {#if vector && !running}
+      <p class="mb-4 text-sm text-ink-2">{t("pdf.vectorHint")}</p>
     {/if}
     {#if omr.status}
       {#if !ready}

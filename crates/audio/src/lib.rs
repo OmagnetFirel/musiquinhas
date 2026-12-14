@@ -8,6 +8,7 @@
 pub mod accomp;
 pub mod input;
 pub mod midi;
+pub mod midi_input;
 pub mod output;
 pub mod player;
 pub mod preview;

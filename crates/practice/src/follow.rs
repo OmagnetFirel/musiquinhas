@@ -65,12 +65,27 @@ pub struct Follower {
     pub window_beats: f32,
     /// (time in seconds, expected tick) of recent right-pitch matches, for tempo.
     anchors: Vec<(f64, u64)>,
+    /// MIDI input: every note of a chord is judged and the pitch must be exact.
+    polyphonic: bool,
+    /// "Wait for me": the accompaniment follows the musician, so playing ahead of it is
+    /// not an error (an early right note counts as a hit).
+    pub early_is_hit: bool,
+    /// "Wait for me": only the next note (or chord) can be played, and a wrong note does
+    /// not move on; the musician tries again until it is right.
+    pub strict: bool,
+    /// Wrong notes played in strict mode (each counts as an error in [`Self::stats`]).
+    wrong_attempts: usize,
 }
 
-fn pitch_ok(played: f32, expected: u8) -> bool {
-    let d = played - f32::from(expected);
-    // Pitch detectors sometimes jump an octave; accept octave equivalents.
-    [0.0, 12.0, -12.0].iter().any(|o| (d - o).abs() < 0.5)
+impl Follower {
+    fn pitch_ok(&self, played: f32, expected: u8) -> bool {
+        let d = played - f32::from(expected);
+        if self.polyphonic {
+            return d.abs() < 0.5;
+        }
+        // Pitch detectors sometimes jump an octave; accept octave equivalents.
+        [0.0, 12.0, -12.0].iter().any(|o| (d - o).abs() < 0.5)
+    }
 }
 
 impl Follower {
@@ -79,6 +94,18 @@ impl Follower {
     pub fn new(mut notes: Vec<ExpectedNote>, ppq: u32) -> Self {
         notes.sort_by(|a, b| a.tick.cmp(&b.tick).then(b.pitch.cmp(&a.pitch)));
         notes.dedup_by(|b, a| a.tick == b.tick);
+        Self::build(notes, ppq, false)
+    }
+
+    /// For exact note input (MIDI): chords keep all their notes, each judged on its own,
+    /// and octave equivalents are not accepted.
+    pub fn polyphonic(mut notes: Vec<ExpectedNote>, ppq: u32) -> Self {
+        notes.sort_by(|a, b| a.tick.cmp(&b.tick).then(b.pitch.cmp(&a.pitch)));
+        notes.dedup_by(|b, a| a.tick == b.tick && a.pitch == b.pitch);
+        Self::build(notes, ppq, true)
+    }
+
+    fn build(notes: Vec<ExpectedNote>, ppq: u32, polyphonic: bool) -> Self {
         Self {
             verdicts: vec![None; notes.len()],
             notes,
@@ -86,6 +113,10 @@ impl Follower {
             tolerance_beats: 0.25,
             window_beats: 0.75,
             anchors: Vec::new(),
+            polyphonic,
+            early_is_hit: false,
+            strict: false,
+            wrong_attempts: 0,
         }
     }
 
@@ -115,6 +146,13 @@ impl Follower {
         self.next_index().is_none()
     }
 
+    /// Forgets every judgement: practice starts over.
+    pub fn reset(&mut self) {
+        self.verdicts.fill(None);
+        self.anchors.clear();
+        self.wrong_attempts = 0;
+    }
+
     /// Restarts judging from `tick` (after a seek/loop): later notes become unjudged.
     pub fn rewind(&mut self, tick: u64) {
         for (i, n) in self.notes.iter().enumerate() {
@@ -130,23 +168,55 @@ impl Follower {
     /// Musicians play in order, so the note is matched against the next few expected notes
     /// (first one with the right pitch); timing is measured against the accompaniment.
     pub fn on_onset(&mut self, tick: f64, midi: f32, time_s: f64) -> Vec<Judgement> {
+        /// Onsets (single notes or whole chords) a played note may jump ahead to.
         const LOOKAHEAD: usize = 4;
         let Some(start) = self.next_index() else {
             return Vec::new();
         };
-        // Ignore stray sounds long before the next note is due.
+        // Ignore stray sounds long before the next note is due. A MIDI key press is always
+        // meant, however far ahead of the accompaniment.
         let window = f64::from(self.window_beats) * self.beat();
-        if (self.notes[start].tick as f64) - tick > window * 2.0 {
+        if !self.polyphonic && (self.notes[start].tick as f64) - tick > window * 2.0 {
             return Vec::new();
         }
-        let end = (start + LOOKAHEAD).min(self.notes.len());
+        if self.strict {
+            let first = self.notes[start].tick;
+            let right = (start..self.notes.len())
+                .take_while(|&i| self.notes[i].tick == first)
+                .any(|i| self.verdicts[i].is_none() && self.pitch_ok(midi, self.notes[i].pitch));
+            if !right {
+                // Shown as wrong, but the note stays the one to play.
+                self.wrong_attempts += 1;
+                return vec![Judgement {
+                    index: start,
+                    verdict: Verdict::WrongPitch,
+                    played: Some(midi),
+                    error_beats: 0.0,
+                }];
+            }
+        }
+        let mut onsets = 0;
+        let mut end = start;
+        while end < self.notes.len() {
+            if end == start || self.notes[end].tick != self.notes[end - 1].tick {
+                onsets += 1;
+                if onsets > LOOKAHEAD {
+                    break;
+                }
+            }
+            end += 1;
+        }
         let j = (start..end)
-            .find(|&i| self.verdicts[i].is_none() && pitch_ok(midi, self.notes[i].pitch))
+            .find(|&i| self.verdicts[i].is_none() && self.pitch_ok(midi, self.notes[i].pitch))
             .unwrap_or(start);
 
         let mut out = Vec::new();
-        // Unjudged notes before the matched one were skipped.
-        for (i, v) in self.verdicts.iter_mut().enumerate().take(j) {
+        // Unjudged notes of earlier onsets were skipped (notes of the same chord wait).
+        let matched_tick = self.notes[j].tick;
+        for (i, v) in self.verdicts.iter_mut().enumerate() {
+            if self.notes[i].tick >= matched_tick {
+                break;
+            }
             if v.is_none() {
                 *v = Some(Verdict::Missed);
                 out.push(Judgement {
@@ -158,17 +228,19 @@ impl Follower {
             }
         }
         let err = ((tick - self.notes[j].tick as f64) / self.beat()) as f32;
-        let verdict = if !pitch_ok(midi, self.notes[j].pitch) {
+        let verdict = if !self.pitch_ok(midi, self.notes[j].pitch) {
             Verdict::WrongPitch
-        } else if err.abs() <= self.tolerance_beats {
+        } else if err.abs() <= self.tolerance_beats || (err < 0.0 && self.early_is_hit) {
             Verdict::Hit
         } else if err < 0.0 {
             Verdict::Early
         } else {
             Verdict::Late
         };
-        if verdict != Verdict::WrongPitch {
-            self.anchors.push((time_s, self.notes[j].tick));
+        // One tempo anchor per onset (the first note of a chord).
+        let new_onset = self.anchors.last().is_none_or(|a| a.1 != matched_tick);
+        if verdict != Verdict::WrongPitch && new_onset {
+            self.anchors.push((time_s, matched_tick));
             if self.anchors.len() > 8 {
                 self.anchors.remove(0);
             }
@@ -228,6 +300,8 @@ impl Follower {
     pub fn stats(&self) -> Stats {
         let mut s = Stats {
             total: self.notes.len(),
+            judged: self.wrong_attempts,
+            wrong: self.wrong_attempts,
             ..Stats::default()
         };
         for v in self.verdicts.iter().flatten() {
@@ -292,8 +366,10 @@ impl Conductor {
         let beat = f64::from(f.ppq);
         if self.wait_for_me {
             if let Some(next) = f.next_expected() {
-                // The accompaniment got half a beat past a note nobody played yet.
-                if engine_tick > next.tick as f64 + beat * 0.5 {
+                // Strict: the music stops on the note itself, so the cursor never runs past
+                // it and jumps back. Otherwise it allows half a beat for a late note.
+                let grace = if f.strict { 0.0 } else { beat * 0.5 };
+                if engine_tick >= next.tick as f64 + grace {
                     return Action::Wait(next.tick);
                 }
             }
@@ -373,6 +449,90 @@ mod tests {
     }
 
     #[test]
+    fn polyphonic_judges_every_chord_note() {
+        // C major chord, then E, then a G7 dyad.
+        let n = |tick: u64, pitch: u8, id: &str| ExpectedNote {
+            tick,
+            pitch,
+            id: id.into(),
+        };
+        let notes = vec![
+            n(0, 60, "c"),
+            n(0, 64, "e"),
+            n(0, 67, "g"),
+            n(120, 64, "e2"),
+            n(240, 65, "f"),
+            n(240, 71, "b"),
+        ];
+        let mut f = Follower::polyphonic(notes, PPQ);
+        assert_eq!(f.notes().len(), 6);
+        let v = |j: Vec<Judgement>| {
+            j.iter()
+                .map(|x| (f_id(x.index), x.verdict))
+                .collect::<Vec<_>>()
+        };
+        fn f_id(i: usize) -> &'static str {
+            ["g", "e", "c", "e2", "b", "f"][i]
+        }
+        // Chord notes in any order, a few ms apart.
+        assert_eq!(v(f.on_onset(2.0, 64.0, 0.0)), vec![("e", Verdict::Hit)]);
+        assert_eq!(v(f.on_onset(3.0, 60.0, 0.0)), vec![("c", Verdict::Hit)]);
+        // No octave tolerance with exact input: G an octave down is wrong.
+        assert_eq!(
+            v(f.on_onset(4.0, 55.0, 0.0)),
+            vec![("g", Verdict::WrongPitch)]
+        );
+        // Skipping the E and playing the dyad marks E as missed; the F still waits.
+        assert_eq!(
+            v(f.on_onset(241.0, 71.0, 1.0)),
+            vec![("e2", Verdict::Missed), ("b", Verdict::Hit)]
+        );
+        assert_eq!(f.next_expected().unwrap().pitch, 65);
+        assert_eq!(v(f.on_onset(243.0, 65.0, 1.0)), vec![("f", Verdict::Hit)]);
+        let s = f.stats();
+        assert_eq!((s.hits, s.wrong, s.missed), (4, 1, 1));
+        // One anchor per onset, not per chord note.
+        assert_eq!(f.anchors.len(), 2);
+    }
+
+    #[test]
+    fn midi_notes_far_ahead_count_when_waiting_for_the_musician() {
+        let mut f = Follower::polyphonic(melody(&[60, 62, 64, 65]), PPQ);
+        f.early_is_hit = true;
+        // The accompaniment is still at the start; the musician already plays the 3rd note.
+        f.on_onset(0.0, 60.0, 0.0);
+        f.on_onset(0.0, 62.0, 0.1);
+        let j = f.on_onset(0.0, 64.0, 0.2);
+        assert_eq!(j[0].verdict, Verdict::Hit);
+        assert_eq!(f.next_expected().unwrap().pitch, 65);
+    }
+
+    #[test]
+    fn strict_mode_moves_on_only_after_the_right_note() {
+        let mut f = Follower::polyphonic(melody(&[60, 62, 64]), PPQ);
+        f.strict = true;
+        f.early_is_hit = true;
+        let v = |j: Vec<Judgement>| j.iter().map(|x| (x.index, x.verdict)).collect::<Vec<_>>();
+        assert_eq!(v(f.on_onset(0.0, 60.0, 0.0)), vec![(0, Verdict::Hit)]);
+        // A wrong note, then the note after next: neither moves on.
+        assert_eq!(
+            v(f.on_onset(0.0, 61.0, 0.1)),
+            vec![(1, Verdict::WrongPitch)]
+        );
+        assert_eq!(
+            v(f.on_onset(0.0, 64.0, 0.2)),
+            vec![(1, Verdict::WrongPitch)]
+        );
+        assert_eq!(f.next_expected().unwrap().pitch, 62);
+        assert_eq!(v(f.on_onset(0.0, 62.0, 0.3)), vec![(1, Verdict::Hit)]);
+        let s = f.stats();
+        assert_eq!((s.hits, s.wrong, s.judged), (2, 2, 4));
+        f.reset();
+        assert_eq!(f.next_index(), Some(0));
+        assert_eq!(f.stats().judged, 0);
+    }
+
+    #[test]
     fn expires_passed_notes() {
         let mut f = Follower::new(melody(&[60, 62, 64]), PPQ);
         let j = f.expire(120.0 * 1.5);
@@ -404,6 +564,16 @@ mod tests {
         let tempo = f.ticks_per_second().unwrap() / written_tps;
         assert!((tempo - 0.75).abs() < 0.02, "estimated {tempo}");
         assert!((c.speed() - 0.75).abs() < 0.1, "speed {}", c.speed());
+    }
+
+    #[test]
+    fn strict_wait_stops_on_the_note() {
+        let mut f = Follower::polyphonic(melody(&[60, 62]), PPQ);
+        f.strict = true;
+        let mut c = Conductor::new(false, true, 1.0);
+        f.on_onset(0.0, 60.0, 0.0);
+        assert_eq!(c.update(&f, 119.0, 0.5, 240.0), Action::Speed(1.0));
+        assert_eq!(c.update(&f, 120.0, 0.5, 240.0), Action::Wait(120));
     }
 
     #[test]

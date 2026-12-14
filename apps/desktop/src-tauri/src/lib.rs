@@ -1,6 +1,7 @@
 //! Tauri shell: wires the domain crates to the webview through commands and events.
 //! Business logic lives in `crates/*`; this crate only adapts and transports.
 
+mod arrange;
 mod charts;
 mod commands;
 mod events;
@@ -38,7 +39,13 @@ fn find_soundfont(app: &tauri::App) -> Option<PathBuf> {
     bundled.into_iter().chain([dev]).find(|p| p.is_file())
 }
 
+/// Process start, for the cold-start measurement (`app_ready`).
+pub static STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+/// End of the backend setup (database, resources), for the same measurement.
+pub static SETUP_DONE: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
 pub fn run() {
+    STARTED.get_or_init(std::time::Instant::now);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -46,10 +53,14 @@ pub fn run() {
             let state = state::AppState::open(&data_dir, find_soundfont(app), find_pdfium(app))?;
             app.manage(state);
             events::spawn_position_emitter(app.handle().clone());
+            SETUP_DONE.get_or_init(std::time::Instant::now);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
+            commands::app_licenses,
+            commands::app_ready,
+            commands::audio_warmup,
             commands::import_score,
             commands::list_scores,
             commands::get_score,
@@ -86,8 +97,12 @@ pub fn run() {
             charts::harmony_analyse,
             charts::chart_play,
             charts::player_accompany,
+            arrange::harmonize,
+            arrange::chord_shapes,
             practice::practice_start,
             practice::practice_stop,
+            practice::practice_restart,
+            practice::midi_inputs,
             metrics::metrics_overview,
             metrics::metrics_score,
             metrics::metrics_seed,

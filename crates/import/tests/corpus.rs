@@ -309,17 +309,24 @@ fn corpus_accuracy_report() {
     .unwrap();
     writeln!(
         md,
-        "| Arquivo | Tipo esperado | Classificado | Acertos | Tempo de OMR |"
+        "| Arquivo | Tipo esperado | Classificado | Acertos (OMR) | Tempo de OMR | Acertos (vetorial) |"
     )
     .unwrap();
-    writeln!(md, "|---|---|---|---|---|").unwrap();
+    writeln!(md, "|---|---|---|---|---|---|").unwrap();
+    let vector_dir = root.join("reports/vector");
+    std::fs::create_dir_all(&vector_dir).unwrap();
     let mut details = String::new();
     let mut failures = Vec::new();
 
     for (name, exp) in &expectations {
         let pdf = scores.join(&exp.file);
         if !pdf.is_file() {
-            writeln!(md, "| {name} | {} | (arquivo ausente) | – | – |", exp.kind).unwrap();
+            writeln!(
+                md,
+                "| {name} | {} | (arquivo ausente) | – | – | – |",
+                exp.kind
+            )
+            .unwrap();
             continue;
         }
         let info = lib.inspect(&pdf).unwrap();
@@ -331,6 +338,64 @@ fn corpus_accuracy_report() {
 
         let mut row_score = "–".to_owned();
         let mut row_time = "–".to_owned();
+        let mut row_vector = "–".to_owned();
+        if exp.kind == "score" {
+            // Vector reading (notation-program PDFs): docs/adr/0023.
+            let t = Instant::now();
+            match musiquinhas_import::vector::convert(&lib, &pdf, None, None) {
+                Ok(v) => {
+                    let ms = t.elapsed().as_millis();
+                    std::fs::write(vector_dir.join(format!("{name}.musicxml")), &v.musicxml)
+                        .unwrap();
+                    let summary = summarize(&v.musicxml).unwrap();
+                    let checks = compare(exp, &summary);
+                    let hits = checks.iter().filter(|c| c.ok).count();
+                    row_vector = format!(
+                        "{hits}/{} ({:.0}%), {} de {} compassos fecham, {ms} ms",
+                        checks.len(),
+                        hits as f64 * 100.0 / checks.len() as f64,
+                        v.report.closed,
+                        v.report.measures
+                    );
+                    writeln!(
+                        details,
+                        "
+## {name} (vetorial)
+"
+                    )
+                    .unwrap();
+                    writeln!(
+                        details,
+                        "| Item | Esperado | Obtido | |
+|---|---|---|---|"
+                    )
+                    .unwrap();
+                    for c in &checks {
+                        writeln!(
+                            details,
+                            "| {} | {} | {} | {} |",
+                            c.name,
+                            c.expected,
+                            c.got,
+                            if c.ok { "✓" } else { "✕" }
+                        )
+                        .unwrap();
+                    }
+                    writeln!(
+                        details,
+                        "
+Notas: {}. Ligaduras: {}. Quiálteras: {}. Cifras: {}. Sílabas: {}.",
+                        v.report.notes,
+                        v.report.ties,
+                        v.report.tuplets,
+                        v.report.chord_symbols,
+                        v.report.lyrics
+                    )
+                    .unwrap();
+                }
+                Err(e) => row_vector = format!("não se aplica ({e})"),
+            }
+        }
         if exp.kind == "chord_chart" {
             if let (Some(t), Some(want)) = (tesseract(), &exp.chords) {
                 let start = Instant::now();
@@ -437,7 +502,9 @@ fn corpus_accuracy_report() {
                         continue;
                     }
                 };
-                let summary = summarize(&doc.xml).unwrap();
+                // Same repairs as the app's PDF import.
+                let (xml, _) = musiquinhas_import::repair::repair_omr(&doc.xml);
+                let summary = summarize(&xml).unwrap();
                 let checks = compare(exp, &summary);
                 let hits = checks.iter().filter(|c| c.ok).count();
                 row_score = format!(
@@ -480,7 +547,7 @@ fn corpus_accuracy_report() {
         }
         writeln!(
             md,
-            "| {name} | {} | {} {} | {row_score} | {row_time} |",
+            "| {name} | {} | {} {} | {row_score} | {row_time} | {row_vector} |",
             exp.kind,
             kind_name(class.kind),
             if class_ok { "✓" } else { "✕" },
@@ -509,4 +576,57 @@ fn expectations_are_valid_yaml() {
         }
     }
     assert_eq!(n, 10, "one expectation file per corpus PDF");
+}
+
+/// Vector reading of the MuseScore 4 PDFs (fast, so not ignored): every measure must add
+/// up and the structure must match the expectations. Skips without the local corpus.
+#[test]
+fn vector_reads_notation_program_pdfs() {
+    let root = PathBuf::from(ROOT);
+    let lib = PdfiumLib::new(root.join("apps/desktop/src-tauri/resources/pdfium"));
+    if !lib.is_available() {
+        eprintln!("skipping: PDFium missing");
+        return;
+    }
+    let mut ran = 0;
+    for name in [
+        "the-world-we-knew",
+        "binks-sake",
+        "lost-woods",
+        "gravity-falls",
+        "welcome-to-duloc",
+    ] {
+        let pdf = root.join(format!("fixtures/scores/{name}.pdf"));
+        if !pdf.is_file() {
+            continue;
+        }
+        let exp: Expected = serde_yaml::from_str(
+            &std::fs::read_to_string(root.join(format!("fixtures/expected/{name}.yaml"))).unwrap(),
+        )
+        .unwrap();
+        let v = musiquinhas_import::vector::convert(&lib, &pdf, None, None)
+            .unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(v.report.closed, v.report.measures, "{name}: {:?}", v.report);
+        let s = summarize(&v.musicxml).unwrap();
+        assert_eq!(Some(s.measures), exp.measures, "{name}: compassos");
+        assert_eq!(Some(s.staves), exp.staves, "{name}: pautas");
+        assert_eq!(s.keys.first().copied(), exp.key_fifths, "{name}: armadura");
+        assert_eq!(
+            Some(&s.time_signatures),
+            exp.time_signatures.as_ref(),
+            "{name}"
+        );
+        assert_eq!(s.tempos.first().copied(), exp.tempo, "{name}: andamento");
+        if let Some(r) = exp.repeats {
+            assert_eq!(s.repeats > 0, r, "{name}: ritornelo");
+        }
+        if let Some(e) = exp.endings {
+            assert_eq!(s.endings > 0, e, "{name}: casas");
+        }
+        if let Some(n) = exp.chord_symbols {
+            assert_eq!(s.chord_symbols, n, "{name}: cifras");
+        }
+        ran += 1;
+    }
+    eprintln!("{ran} PDFs lidos pelo importador vetorial");
 }

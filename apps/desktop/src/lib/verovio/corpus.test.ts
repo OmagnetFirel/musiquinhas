@@ -63,3 +63,29 @@ describe.skipIf(!files.some((f) => /bella|world/.test(f)))(
     });
   },
 );
+
+/** Vector readings (`reports/vector/*.musicxml`, docs/adr/0023): same bar, plus chords. */
+const vectorDir = new URL("../../../../../reports/vector/", import.meta.url);
+const vectorFiles = existsSync(vectorDir)
+  ? readdirSync(vectorDir).filter((f) => f.endsWith(".musicxml"))
+  : [];
+
+describe.skipIf(vectorFiles.length === 0)("vector readings play end to end", () => {
+  it.each(vectorFiles)("%s", { timeout: 60_000 }, async (file) => {
+    const tk = new VerovioToolkit(await createVerovioModule());
+    tk.setOptions({ xmlIdSeed: 1 });
+    expect(tk.loadData(readFileSync(new URL(file, vectorDir), "utf8"))).toBeTruthy();
+    expect(tk.getPageCount()).toBeGreaterThan(0);
+    const midi = Uint8Array.from(atob(tk.renderToMIDI()), (c) => c.charCodeAt(0));
+    expect(noteOns(midi)).toBeGreaterThan(50);
+    const tm = tk.renderToTimemap({ includeMeasures: true });
+    expect(tm.at(-1)!.tstamp).toBeGreaterThan(20_000);
+    if (/world/.test(file)) {
+      const { DOMParser } = await import("linkedom");
+      (globalThis as Record<string, unknown>).DOMParser ??= DOMParser;
+      const { leadSheetHarmony } = await import("../music/chords");
+      const events = leadSheetHarmony(tk.getMEI(), tm, 120);
+      expect(events.map((e) => e.symbol).slice(0, 4)).toEqual(["Em7", "Am7", "Em7", "E7♭9"]);
+    }
+  });
+});

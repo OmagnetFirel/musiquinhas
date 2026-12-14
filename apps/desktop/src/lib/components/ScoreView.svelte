@@ -24,6 +24,8 @@
   // Verovio (svgHtml5) puts element ids in `data-id`; index them once per render.
   let byId = new Map<string, Element>();
   let lastEntry = -2;
+  /** Bumped on every measure (new engraving or layout): practice marks re-measure. */
+  let engraving = 0;
   let lastSystem = -1;
 
   const reducedMotion =
@@ -64,6 +66,7 @@
     const timeline = player.timeline;
     if (!container || !timeline) return;
     const origin = container.getBoundingClientRect();
+    engraving++;
     byId = new Map(
       Array.from(container.querySelectorAll("[data-id]"), (el): [string, Element] => [
         el.getAttribute("data-id") ?? "",
@@ -100,31 +103,62 @@
     wrong_pitch: { cls: "pr-wrong", sym: "✕", label: "errada" },
     missed: { cls: "pr-missed", sym: "–", label: "não tocada" },
   };
-  let marks = $state<{ x: number; y: number; v: Verdict }[]>([]);
+  let marks = $state<{ id: string; x: number; y: number; v: Verdict }[]>([]);
+  // Marks are updated incrementally: a judgement must show up within a frame, however
+  // many notes were judged before. Only changed notes touch the DOM, and note positions
+  // are measured once per engraving (all reads before any class change, so the browser
+  // lays out at most once).
+  // Plain maps on purpose: bookkeeping for DOM writes, not state to render.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const applied = new Map<string, Verdict>();
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const markPos = new Map<string, { x: number; y: number }>();
+  let markedEngraving = -1;
   $effect(() => {
     // Read synchronously so the effect tracks every key (new judgements).
     const entries = Object.entries(practice.verdicts);
     void player.pages;
     if (!container) return;
-    void domTick().then(() => {
-      if (!container) return;
-      for (const el of Array.from(
-        container.querySelectorAll(".pr-hit, .pr-timing, .pr-wrong, .pr-missed"),
-      )) {
-        el.classList.remove("pr-hit", "pr-timing", "pr-wrong", "pr-missed");
-      }
-      const origin = container.getBoundingClientRect();
-      const next: { x: number; y: number; v: Verdict }[] = [];
-      for (const [id, v] of entries) {
-        const el = byId.get(id);
-        if (!el) continue;
-        el.classList.add(MARK[v].cls);
-        const r = (el.querySelector(".notehead") ?? el).getBoundingClientRect();
-        next.push({ x: r.left + r.width / 2 - origin.left, y: r.top - origin.top - 14, v });
-      }
-      marks = next;
-    });
+    void domTick().then(() => syncMarks(entries));
   });
+
+  function syncMarks(entries: [string, Verdict][]): void {
+    if (!container) return;
+    if (markedEngraving !== engraving) {
+      // New engraving: new elements, new positions.
+      markedEngraving = engraving;
+      applied.clear();
+      markPos.clear();
+    }
+    const want = new Map(entries);
+    const changed = entries.filter(([id, v]) => applied.get(id) !== v && byId.has(id));
+    // Reads: positions of notes never measured on this engraving.
+    const unmeasured = changed.filter(([id]) => !markPos.has(id));
+    if (unmeasured.length) {
+      const origin = container.getBoundingClientRect();
+      for (const [id] of unmeasured) {
+        const el = byId.get(id)!;
+        const r = (el.querySelector(".notehead") ?? el).getBoundingClientRect();
+        markPos.set(id, { x: r.left + r.width / 2 - origin.left, y: r.top - origin.top - 14 });
+      }
+    }
+    // Writes: classes of notes cleared or judged differently.
+    for (const [id, v] of applied) {
+      if (want.get(id) === v) continue;
+      byId.get(id)?.classList.remove(MARK[v].cls);
+      applied.delete(id);
+    }
+    for (const [id, v] of changed) {
+      byId.get(id)!.classList.add(MARK[v].cls);
+      applied.set(id, v);
+    }
+    const next: { id: string; x: number; y: number; v: Verdict }[] = [];
+    for (const [id, v] of entries) {
+      const p = markPos.get(id);
+      if (p) next.push({ id, ...p, v });
+    }
+    marks = next;
+  }
 
   function setHighlight(ids: string[]): void {
     for (const el of highlighted) el.classList.remove("is-playing");
@@ -227,7 +261,7 @@
       {/if}
     </div>
   {/each}
-  {#each marks as m, i (i)}
+  {#each marks as m (m.id)}
     <span
       class="mark pointer-events-none absolute -translate-x-1/2 rounded-pill px-1 text-[11px] leading-4 font-semibold {MARK[
         m.v

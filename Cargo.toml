@@ -6,6 +6,7 @@ members = [
     "crates/import",
     "crates/storage",
     "crates/practice",
+    "crates/arrange",
     "apps/desktop/src-tauri",
 ]
 
@@ -27,6 +28,7 @@ thiserror = "2"
 rusqlite = { version = "0.32", features = ["bundled"] }
 musiquinhas-audio = { path = "crates/audio" }
 musiquinhas-import = { path = "crates/import" }
+musiquinhas-arrange = { path = "crates/arrange" }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 quick-xml = "0.37"
 sha2 = "0.10"
@@ -34,6 +36,8 @@ base64 = "0.22"
 rustysynth = "1.3"
 cpal = "0.15"
 rtrb = "0.3"
+# winrt: Windows.Devices.Midi also lists Bluetooth LE MIDI instruments (WinMM does not).
+midir = { version = "0.11", features = ["winrt"] }
 
 # Audio must be fast even in debug builds (SoundFont parsing, synthesis).
 [profile.dev.package."*"]
@@ -48,9 +52,28 @@ unsafe_code = "deny"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
+# Size first (installer < 40 MB, docs/adr/0017); real-time paths stay at full speed.
 [profile.release]
 lto = true
 codegen-units = 1
 strip = true
-opt-level = 3
+opt-level = "s"
 panic = "abort"
+
+[profile.release.package.musiquinhas-audio]
+opt-level = 3
+
+[profile.release.package.musiquinhas-practice]
+opt-level = 3
+
+[profile.release.package.rustysynth]
+opt-level = 3
+
+[profile.release.package.pitch-detection]
+opt-level = 3
+
+[profile.release.package.rustfft]
+opt-level = 3
+
+[profile.release.package.musiquinhas-arrange]
+opt-level = 3

@@ -20,6 +20,8 @@ use crate::song::Song;
 pub enum AudioError {
     #[error("nenhum dispositivo de saída de áudio encontrado")]
     NoDevice,
+    #[error("nenhum instrumento MIDI encontrado. Conecte por USB ou pareie por Bluetooth e tente de novo")]
+    NoMidiDevice,
     #[error("falha ao configurar o áudio: {0}")]
     Config(String),
     #[error("falha ao abrir o SoundFont: {0}")]

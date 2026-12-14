@@ -58,7 +58,7 @@ impl PdfiumLib {
     }
 
     /// PDFium can be bound only once per process; the first library path wins.
-    fn pdfium(&self) -> Result<&'static Pdfium> {
+    pub(crate) fn pdfium(&self) -> Result<&'static Pdfium> {
         static PDFIUM: OnceLock<std::result::Result<Pdfium, String>> = OnceLock::new();
         PDFIUM
             .get_or_init(|| {

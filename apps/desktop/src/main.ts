@@ -30,4 +30,11 @@ if (import.meta.env.DEV) {
   );
 }
 
-export default mount(App, { target });
+const app = mount(App, { target });
+
+// Cold-start measurement: tells the backend the interface is usable.
+void import("./lib/ipc").then(({ hasBackend, appReady }) => {
+  if (hasBackend()) requestAnimationFrame(() => void appReady().catch(() => {}));
+});
+
+export default app;

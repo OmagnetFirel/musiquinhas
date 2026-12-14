@@ -30,23 +30,25 @@ pub fn spawn_position_emitter(app: AppHandle) {
         .spawn(move || {
             let mut last: Option<Position> = None;
             let mut last_ended = 0;
+            let mut reported_error = false;
             loop {
                 thread::sleep(Duration::from_micros(16_667));
                 let state = app.state::<AppState>();
-                // Start the engine here, off the main thread, on the first iteration.
-                if state.audio.get().is_none() {
-                    state.start_audio();
-                    match state.audio() {
-                        Ok(_) => {}
-                        Err(e) => {
-                            let _ = app.emit(AUDIO_ERROR, e);
+                // The engine starts lazily (first use or `audio_warmup`); until then there is
+                // nothing to report.
+                let engine = match state.audio_if_started() {
+                    Some(Ok(engine)) => engine,
+                    Some(Err(e)) => {
+                        if !std::mem::replace(&mut reported_error, true) {
+                            let _ = app.emit(AUDIO_ERROR, e.clone());
                         }
+                        thread::sleep(Duration::from_millis(500));
+                        continue;
                     }
-                }
-                let Ok(engine) = state.audio() else {
-                    // No audio: nothing to report, check rarely.
-                    thread::sleep(Duration::from_millis(500));
-                    continue;
+                    None => {
+                        thread::sleep(Duration::from_millis(50));
+                        continue;
+                    }
                 };
 
                 match engine.pump() {

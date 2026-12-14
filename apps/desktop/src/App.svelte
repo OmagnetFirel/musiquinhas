@@ -11,12 +11,10 @@
   import { NAV } from "./lib/nav";
   import { router } from "./lib/router.svelte";
   import { player } from "./lib/player.svelte";
-  import { warmUpVerovio } from "./lib/verovio/client";
   import type { MessageKey } from "./lib/i18n";
 
   $effect(() => {
     void player.init();
-    warmUpVerovio();
   });
 
   const entry = $derived(NAV.find((n) => n.id === router.current) ?? NAV[0]!);

@@ -3,7 +3,7 @@
  * current selection and an undo stack.
  */
 import { api, type ScoreDetail } from "./ipc";
-import { MeiDoc, type NoteInfo } from "./review/mei";
+import { MeiDoc, type MeasureIssue, type NoteInfo } from "./review/mei";
 import { renderScore, toMei } from "./verovio/client";
 
 const UNDO_LIMIT = 100;
@@ -18,6 +18,9 @@ class ReviewStore {
   selected = $state<string | null>(null);
   info = $state<NoteInfo | null>(null);
   tempo = $state<number | null>(null);
+  meter = $state<[number, number] | null>(null);
+  clefOctave = $state(0);
+  issues = $state<MeasureIssue[]>([]);
   title = $state("");
   dirty = $state(false);
   saving = $state(false);
@@ -51,6 +54,7 @@ class ReviewStore {
       const mei = score.mei ?? (await toMei(score.musicxml));
       this.doc = new MeiDoc(mei);
       this.tempo = this.doc.getTempo();
+      this.analyze();
       void this.loadOriginals(score);
       if (this.pageWidth) await this.render(this.pageWidth);
     } catch (e) {
@@ -89,6 +93,21 @@ class ReviewStore {
     }
   }
 
+  /** Meter, clef and measure lengths, refreshed after every edit. */
+  private analyze(): void {
+    if (!this.doc) return;
+    this.meter = this.doc.getMeter();
+    this.clefOctave = this.doc.clefOctave();
+    this.issues = this.doc.measureIssues();
+  }
+
+  setMeter(count: number, unit: number): Promise<void> {
+    return this.edit((d) => d.setMeter(count, unit));
+  }
+  clearClefOctave(): Promise<void> {
+    return this.edit((d) => d.clearClefOctave());
+  }
+
   select(id: string | null): void {
     this.selected = id;
     this.info = id && this.doc ? this.doc.describe(id) : null;
@@ -104,6 +123,7 @@ class ReviewStore {
     const keep = typeof next === "string" ? next : this.selected;
     // Re-parse so ids stay consistent with what Verovio will render.
     this.doc = new MeiDoc(this.doc.toString());
+    this.analyze();
     this.dirty = true;
     this.select(keep);
     await this.render(this.pageWidth);
@@ -115,6 +135,7 @@ class ReviewStore {
     this.canUndo = this.undo.length > 0;
     this.doc = new MeiDoc(prev);
     this.tempo = this.doc.getTempo();
+    this.analyze();
     this.dirty = true;
     this.select(this.selected && this.doc.find(this.selected) ? this.selected : null);
     await this.render(this.pageWidth);

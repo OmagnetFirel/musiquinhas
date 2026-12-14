@@ -5,12 +5,25 @@
   import { settings } from "../settings.svelte";
   import { omr } from "../omr.svelte";
   import { t } from "../i18n";
-  import { api, getAppInfo, hasBackend, type AppInfo, type AudioStatus } from "../ipc";
+  import { api, appLicenses, getAppInfo, hasBackend, type AppInfo, type AudioStatus } from "../ipc";
   import { player } from "../player.svelte";
   import { verovioVersion } from "../verovio/client";
 
   let status = $state<AudioStatus | null>(null);
   let info = $state<AppInfo | null>(null);
+  let licenses = $state<string | null>(null);
+
+  async function toggleLicenses(): Promise<void> {
+    if (licenses !== null) {
+      licenses = null;
+      return;
+    }
+    try {
+      licenses = hasBackend() ? await appLicenses() : "";
+    } catch (e) {
+      licenses = String(e);
+    }
+  }
 
   async function refresh(): Promise<void> {
     if (!hasBackend()) return;
@@ -82,6 +95,12 @@
     {t("settings.functionColors")}
   </Toggle>
   <p class="mt-2 text-xs text-ink-muted">{t("settings.functionColorsHint")}</p>
+  <div class="mt-5">
+    <Toggle pressed={settings.mascot} onclick={() => settings.setMascot(!settings.mascot)}>
+      {t("settings.mascot")}
+    </Toggle>
+  </div>
+  <p class="mt-2 text-xs text-ink-muted">{t("settings.mascotHint")}</p>
 </section>
 
 <section class="mb-6">
@@ -113,5 +132,15 @@
     <dt class="text-ink-muted">{t("settings.data")}</dt>
     <dd class="truncate text-ink-2">{info?.dataDir ?? "–"}</dd>
   </dl>
-  <Button variant="ghost" class="mt-4" onclick={refresh}>{t("settings.refresh")}</Button>
+  <div class="mt-4 flex flex-wrap gap-2">
+    <Button variant="ghost" onclick={refresh}>{t("settings.refresh")}</Button>
+    <Button variant="ghost" aria-expanded={licenses !== null} onclick={toggleLicenses}
+      >{t("settings.licenses")}</Button
+    >
+  </div>
+  {#if licenses !== null}
+    <p class="mt-3 text-xs text-ink-muted">{t("settings.licensesHint")}</p>
+    <pre
+      class="mt-2 max-h-96 overflow-auto rounded-input bg-surface-0 p-3 text-xs whitespace-pre-wrap text-ink-2">{licenses}</pre>
+  {/if}
 </section>

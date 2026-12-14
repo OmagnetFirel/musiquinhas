@@ -39,7 +39,21 @@
     "resources": {
       "resources/soundfonts/GeneralUser-GS.sf2": "soundfonts/GeneralUser-GS.sf2",
       "resources/soundfonts/GeneralUser-GS-LICENSE.txt": "soundfonts/GeneralUser-GS-LICENSE.txt",
-      "resources/pdfium/*": "pdfium/"
-    }
+      "resources/pdfium/*": "pdfium/",
+      "resources/licenses/THIRD_PARTY.txt": "licenses/THIRD_PARTY.txt",
+      "../../../LICENSE": "licenses/LICENSE.txt"
+    },
+    "windows": {
+      "wix": {
+        "language": "pt-BR"
+      },
+      "nsis": {
+        "languages": [
+          "PortugueseBR"
+        ],
+        "installMode": "currentUser"
+      }
+    },
+    "copyright": "Musiquinhas — AGPL-3.0-or-later"
   }
 }

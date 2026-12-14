@@ -69,6 +69,8 @@ pub struct PdfInspection {
     raster: bool,
     /// Pages (0-based) where staves were found among the analysed ones.
     pages_with_staves: Vec<usize>,
+    /// Notation program PDF with a SMuFL music font: read directly, no OMR module needed.
+    vector: bool,
 }
 
 fn kind_str(k: DocKind) -> &'static str {
@@ -97,6 +99,7 @@ pub async fn pdf_inspect(path: String, state: State<'_, AppState>) -> CmdResult<
                 .filter(|p| p.staves > 0)
                 .map(|p| p.index)
                 .collect(),
+            vector: !c.raster && musiquinhas_import::vector::has_smufl_font(&info.fonts),
         })
     })
     .await
@@ -245,8 +248,8 @@ pub fn pdf_import(
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> CmdResult<u64> {
-    let audiveris = modules::audiveris(&state.data_dir)
-        .ok_or("Instale o módulo de reconhecimento de partituras primeiro")?;
+    // Optional: PDFs from notation programs are read without it (docs/adr/0023).
+    let audiveris = modules::audiveris(&state.data_dir);
     let lib = pdfium(&state)?.clone();
     let job = state.jobs.next_id();
     let cancel = state.jobs.register(job);
@@ -264,7 +267,16 @@ pub fn pdf_import(
             );
         };
         let state = app.state::<AppState>();
-        let outcome = run_import(&state, &lib, &audiveris, &path, page, region, cancel, &emit);
+        let outcome = run_import(
+            &state,
+            &lib,
+            audiveris.as_ref(),
+            &path,
+            page,
+            region,
+            cancel,
+            &emit,
+        );
         state.jobs.finish(job);
         let done = match outcome {
             Ok((id, duplicate)) => JobDone {
@@ -305,7 +317,7 @@ pub fn import_cancel(job: u64, state: State<'_, AppState>) -> CmdResult<()> {
 fn run_import(
     state: &AppState,
     lib: &PdfiumLib,
-    audiveris: &musiquinhas_import::omr::Audiveris,
+    audiveris: Option<&musiquinhas_import::omr::Audiveris>,
     path: &str,
     page: Option<u32>,
     region: Option<[f32; 4]>,
@@ -331,58 +343,50 @@ fn run_import(
     }
     let page_count = lib.page_count(&stored).map_err(|e| e.to_string())?;
 
-    let work = state.data_dir.join("work").join(format!(
-        "{}-{}",
-        &hash[..12],
-        Utc::now().timestamp_millis()
-    ));
-    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
     let stem = src
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "partitura".into());
+    let r = region.map(|[x, y, w, h]| Region { x, y, w, h });
 
-    // Whole document: Audiveris reads the PDF itself (multi-page → one score).
-    // One page / region: rasterize with PDFium at 300 dpi and recognize that image.
-    let (input, sheets) = match page {
-        None => {
-            let p = work.join(format!("{}.pdf", safe(&stem)));
-            std::fs::copy(&stored, &p).map_err(|e| e.to_string())?;
-            (p, page_count as u32)
+    // Notation program PDFs: read the symbols straight from the file (milliseconds, exact).
+    // Image recognition stays for scans, old fonts, or when too few measures add up.
+    emit("vector", 0.02, None);
+    let vector = musiquinhas_import::vector::convert(lib, &stored, page.map(|p| p as usize), r);
+    let musicxml = match vector {
+        Ok(v) if v.report.quality() >= VECTOR_MIN_QUALITY || audiveris.is_none() => {
+            v.musicxml.into_bytes()
         }
-        Some(pg) => {
-            emit("rasterize", 0.02, None);
-            let r = region.map(|[x, y, w, h]| Region { x, y, w, h });
-            let png = lib
-                .page_region_png(&stored, pg as usize, r, OMR_DPI)
-                .map_err(|e| e.to_string())?;
-            let p = work.join(format!("{}-p{}.png", safe(&stem), pg + 1));
-            std::fs::write(&p, png).map_err(|e| e.to_string())?;
-            (p, 1)
+        other => {
+            let Some(audiveris) = audiveris else {
+                return Err(match other {
+                    Err(e) => {
+                        format!("Este PDF precisa do módulo de reconhecimento de partituras ({e}).")
+                    }
+                    Ok(_) => "Instale o módulo de reconhecimento de partituras primeiro".into(),
+                });
+            };
+            omr_transcribe(
+                state, lib, audiveris, &stored, &hash, &stem, page_count, page, r, cancel, emit,
+            )?
         }
     };
 
-    emit("omr", 0.05, None);
-    let mxl = audiveris
-        .transcribe(&input, &work.join("out"), sheets, cancel, |ev| {
-            if let OmrEvent::Step { progress, step, .. } = ev {
-                emit("omr", 0.05 + progress * 0.9, Some(step));
-            }
-        })
-        .map_err(|e| match e {
-            ImportError::Cancelled => "Importação cancelada".to_owned(),
-            other => other.to_string(),
-        })?;
-
     emit("save", 0.97, None);
-    let doc = musiquinhas_import::musicxml::read(&mxl).map_err(|e| e.to_string())?;
-    let title = doc
-        .title
-        .filter(|t| !t.trim().is_empty())
-        .unwrap_or_else(|| match page {
-            Some(p) => format!("{stem} · pág. {}", p + 1),
-            None => stem.clone(),
-        });
+    let mut doc = musiquinhas_import::musicxml::read(&musicxml).map_err(|e| e.to_string())?;
+    // Systematic OMR mistakes (missed time signature, stray clef "8"): docs/adr/0022.
+    // The vector reading already has both right; the repair only acts when <time> is missing.
+    let (xml, repairs) = musiquinhas_import::repair::repair_omr(&doc.xml);
+    if repairs.any() {
+        doc.xml = xml;
+    }
+    // The title is the file name: text recognized on the page is often a subtitle or
+    // garbled. It can be renamed in the review.
+    let name = title_from_file_name(&stem);
+    let title = match page {
+        Some(p) => format!("{name} · pág. {}", p + 1),
+        None => name,
+    };
     let score = Score {
         meta: EntityMeta::new_at(Utc::now()),
         title,
@@ -400,9 +404,68 @@ fn run_import(
         review_status: ReviewStatus::NeedsReview,
     };
     state.scores.insert(&score).map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_dir_all(&work);
     emit("done", 1.0, None);
     Ok((score.meta.id, false))
+}
+
+/// Share of measures that must add up for the vector reading to be kept over OMR.
+const VECTOR_MIN_QUALITY: f32 = 0.8;
+
+/// Image recognition with Audiveris (whole PDF, or one page / region rasterized).
+#[allow(clippy::too_many_arguments)]
+fn omr_transcribe(
+    state: &AppState,
+    lib: &PdfiumLib,
+    audiveris: &musiquinhas_import::omr::Audiveris,
+    stored: &Path,
+    hash: &str,
+    stem: &str,
+    page_count: usize,
+    page: Option<u32>,
+    r: Option<Region>,
+    cancel: Arc<AtomicBool>,
+    emit: &dyn Fn(&'static str, f32, Option<String>),
+) -> Result<Vec<u8>, String> {
+    let work = state.data_dir.join("work").join(format!(
+        "{}-{}",
+        &hash[..12],
+        Utc::now().timestamp_millis()
+    ));
+    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+
+    // Whole document: Audiveris reads the PDF itself (multi-page → one score).
+    // One page / region: rasterize with PDFium at 300 dpi and recognize that image.
+    let (input, sheets) = match page {
+        None => {
+            let p = work.join(format!("{}.pdf", safe(stem)));
+            std::fs::copy(stored, &p).map_err(|e| e.to_string())?;
+            (p, page_count as u32)
+        }
+        Some(pg) => {
+            emit("rasterize", 0.02, None);
+            let png = lib
+                .page_region_png(stored, pg as usize, r, OMR_DPI)
+                .map_err(|e| e.to_string())?;
+            let p = work.join(format!("{}-p{}.png", safe(stem), pg + 1));
+            std::fs::write(&p, png).map_err(|e| e.to_string())?;
+            (p, 1)
+        }
+    };
+
+    emit("omr", 0.05, None);
+    let mxl = audiveris
+        .transcribe(&input, &work.join("out"), sheets, cancel, |ev| {
+            if let OmrEvent::Step { progress, step, .. } = ev {
+                emit("omr", 0.05 + progress * 0.9, Some(step));
+            }
+        })
+        .map_err(|e| match e {
+            ImportError::Cancelled => "Importação cancelada".to_owned(),
+            other => other.to_string(),
+        })?;
+
+    let _ = std::fs::remove_dir_all(&work);
+    Ok(mxl)
 }
 
 fn safe(s: &str) -> String {
@@ -442,4 +505,33 @@ pub fn score_save_review(
     }
     s.meta.touch(Utc::now());
     state.scores.update(&s).map_err(|e| e.to_string())
+}
+
+/// "the-world-we-knew_lead sheet" → "The world we knew lead sheet".
+fn title_from_file_name(stem: &str) -> String {
+    let words: Vec<&str> = stem
+        .split(|c: char| c == '-' || c == '_' || c.is_whitespace())
+        .filter(|w| !w.is_empty())
+        .collect();
+    let joined = words.join(" ");
+    let mut chars = joined.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => "Partitura".to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::title_from_file_name;
+
+    #[test]
+    fn titles_come_from_the_file_name() {
+        assert_eq!(
+            title_from_file_name("the-world-we-knew_lead  sheet"),
+            "The world we knew lead sheet"
+        );
+        assert_eq!(title_from_file_name("Asa Branca"), "Asa Branca");
+        assert_eq!(title_from_file_name("--"), "Partitura");
+    }
 }

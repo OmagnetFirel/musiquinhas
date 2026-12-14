@@ -16,6 +16,29 @@ type Step = (typeof STEPS)[number];
 const SHARP_ORDER: Step[] = ["f", "c", "g", "d", "a", "e", "b"];
 const FLAT_ORDER: Step[] = ["b", "e", "a", "d", "g", "c", "f"];
 
+/** A measure whose notes do not add up to the time signature. */
+export interface MeasureIssue {
+  /** Measure number as engraved. */
+  n: string;
+  /** First note or rest, to jump to it. */
+  firstId: string | null;
+  /** Length found and length expected, in quarter notes. */
+  quarters: number;
+  expected: number;
+}
+
+const DUR_QUARTERS: Record<string, number> = {
+  long: 16,
+  breve: 8,
+  "1": 4,
+  "2": 2,
+  "4": 1,
+  "8": 0.5,
+  "16": 0.25,
+  "32": 0.125,
+  "64": 0.0625,
+};
+
 export interface NoteInfo {
   id: string;
   kind: "note" | "rest";
@@ -256,6 +279,156 @@ export class MeiDoc {
         shape;
     }
     return shape;
+  }
+
+  /** The opening scoreDef and its staff definitions. */
+  private openingDefs(): { scoreDef: Element | null; staffDefs: Element[] } {
+    const scoreDef = this.doc.getElementsByTagName("scoreDef")[0] ?? null;
+    return {
+      scoreDef,
+      staffDefs: scoreDef ? Array.from(scoreDef.getElementsByTagName("staffDef")) : [],
+    };
+  }
+
+  /** Opening time signature as [count, unit], if any. */
+  getMeter(): [number, number] | null {
+    const { scoreDef, staffDefs } = this.openingDefs();
+    for (const el of [scoreDef, ...staffDefs]) {
+      if (!el) continue;
+      const sig = el.getElementsByTagName("meterSig")[0];
+      const count = sig?.getAttribute("count") ?? el.getAttribute("meter.count");
+      const unit = sig?.getAttribute("unit") ?? el.getAttribute("meter.unit");
+      if (count && unit && Number(count) > 0 && Number(unit) > 0)
+        return [Number(count), Number(unit)];
+    }
+    return null;
+  }
+
+  /** Sets the opening time signature (OMR often misses it, compound meters above all). */
+  setMeter(count: number, unit: number): void {
+    const { scoreDef, staffDefs } = this.openingDefs();
+    for (const el of [scoreDef, ...staffDefs]) {
+      if (!el) continue;
+      for (const a of ["meter.count", "meter.unit", "meter.sym"]) el.removeAttribute(a);
+      for (const old of Array.from(el.children))
+        if (old.localName === "meterSig" || old.localName === "meterSigGrp") old.remove();
+    }
+    for (const sd of staffDefs) {
+      const sig = this.create("meterSig", this.newId("meterSig"));
+      sig.setAttribute("count", String(count));
+      sig.setAttribute("unit", String(unit));
+      // Schema order inside staffDef: clef, keySig, meterSig.
+      const after = Array.from(sd.children).filter(
+        (c) => c.localName === "clef" || c.localName === "keySig",
+      );
+      const anchor = after[after.length - 1];
+      if (anchor) anchor.after(sig);
+      else sd.prepend(sig);
+    }
+  }
+
+  /** Octave mark of the opening clefs: -1 (8 below), 1 (8 above) or 0. */
+  clefOctave(): number {
+    for (const sd of this.openingDefs().staffDefs) {
+      const clef = sd.getElementsByTagName("clef")[0];
+      const dis = clef?.getAttribute("dis") ?? sd.getAttribute("clef.dis");
+      const place = clef?.getAttribute("dis.place") ?? sd.getAttribute("clef.dis.place");
+      if (dis === "8") return place === "above" ? 1 : -1;
+    }
+    return 0;
+  }
+
+  /**
+   * Removes an octave mark from the opening clefs (OMR reads the "8" of a missed x/8
+   * time signature as one). The notes keep their place on the staff, so they move by an
+   * octave.
+   */
+  clearClefOctave(): void {
+    for (const sd of this.openingDefs().staffDefs) {
+      const clef = sd.getElementsByTagName("clef")[0];
+      const holder = clef?.hasAttribute("dis") ? clef : sd;
+      const prefix = holder === clef ? "" : "clef.";
+      if (holder.getAttribute(`${prefix}dis`) !== "8") continue;
+      const shift = holder.getAttribute(`${prefix}dis.place`) === "above" ? -1 : 1;
+      holder.removeAttribute(`${prefix}dis`);
+      holder.removeAttribute(`${prefix}dis.place`);
+      const n = sd.getAttribute("n");
+      for (const staff of Array.from(this.doc.getElementsByTagName("staff"))) {
+        if (staff.getAttribute("n") !== n) continue;
+        for (const note of Array.from(staff.getElementsByTagName("note"))) {
+          const oct = note.getAttribute("oct");
+          if (oct !== null) note.setAttribute("oct", String(Number(oct) + shift));
+          const ges = note.getAttribute("oct.ges");
+          if (ges !== null) note.setAttribute("oct.ges", String(Number(ges) + shift));
+        }
+      }
+    }
+  }
+
+  /** Length of a layer's content in quarter notes. */
+  private span(el: Element, full: number, factor = 1): number {
+    let total = 0;
+    for (const c of Array.from(el.children)) {
+      switch (c.localName) {
+        case "note":
+        case "rest":
+        case "chord":
+        case "space": {
+          if (c.hasAttribute("grace")) break;
+          const q = DUR_QUARTERS[c.getAttribute("dur") ?? ""] ?? 0;
+          const dots = Number(c.getAttribute("dots") ?? 0);
+          total += q * (2 - 0.5 ** dots) * factor;
+          break;
+        }
+        case "mRest":
+        case "mSpace":
+        case "multiRest":
+          total += full;
+          break;
+        case "tuplet": {
+          const num = Number(c.getAttribute("num") ?? 1);
+          const base = Number(c.getAttribute("numbase") ?? 1);
+          total += this.span(c, full, (factor * base) / (num || 1));
+          break;
+        }
+        case "beam":
+        case "ftrem":
+        case "btrem":
+          total += this.span(c, full, factor);
+          break;
+        default:
+          break;
+      }
+    }
+    return total;
+  }
+
+  /**
+   * Measures whose notes do not add up to the time signature: the usual trace of an OMR
+   * rhythm mistake (a missed dot or flag). A short first or last measure is a pickup.
+   */
+  measureIssues(): MeasureIssue[] {
+    const meter = this.getMeter();
+    if (!meter) return [];
+    const expected = (meter[0] * 4) / meter[1];
+    const measures = Array.from(this.doc.getElementsByTagName("measure"));
+    const out: MeasureIssue[] = [];
+    measures.forEach((m, i) => {
+      let quarters = 0;
+      for (const layer of Array.from(m.getElementsByTagName("layer")))
+        quarters = Math.max(quarters, this.span(layer, expected));
+      if (Math.abs(quarters - expected) < 1e-6) return;
+      const edge = i === 0 || i === measures.length - 1;
+      if (edge && quarters < expected) return;
+      const first = m.querySelector("note, rest");
+      out.push({
+        n: m.getAttribute("n") ?? String(i + 1),
+        firstId: first?.getAttribute("xml:id") ?? null,
+        quarters,
+        expected,
+      });
+    });
+    return out;
   }
 
   /** First tempo (quarter-note BPM), if any. */

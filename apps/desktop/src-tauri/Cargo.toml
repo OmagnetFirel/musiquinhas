@@ -28,6 +28,7 @@ musiquinhas-core.workspace = true
 musiquinhas-storage.workspace = true
 musiquinhas-import.workspace = true
 musiquinhas-audio.workspace = true
+musiquinhas-arrange.workspace = true
 musiquinhas-practice = { path = "../../../crates/practice" }
 
 [lints]

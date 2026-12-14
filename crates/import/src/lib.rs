@@ -8,7 +8,9 @@ pub mod musicxml;
 pub mod ocr;
 pub mod omr;
 pub mod pdf;
+pub mod repair;
 pub mod sniff;
+pub mod vector;
 
 use thiserror::Error;
 

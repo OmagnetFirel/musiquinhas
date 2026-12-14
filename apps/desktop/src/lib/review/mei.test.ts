@@ -103,3 +103,50 @@ describe("MeiDoc", () => {
     expect(again.find("n1")).not.toBeNull();
   });
 });
+
+// OMR output of a 12/8 lead sheet: no time signature, the "8" read as a clef mark.
+const LEAD = `<?xml version="1.0" encoding="UTF-8"?>
+<mei xmlns="http://www.music-encoding.org/ns/mei">
+<music><body><mdiv><score>
+<scoreDef><staffGrp>
+  <staffDef n="1" lines="5"><clef shape="G" line="2" dis="8" dis.place="below"/><keySig sig="1s"/></staffDef>
+</staffGrp></scoreDef>
+<section>
+<measure n="1"><staff n="1"><layer n="1">
+  <beam><note xml:id="a1" dur="8" oct="2" pname="b"/><note dur="8" oct="3" pname="c"/><note dur="8" oct="2" pname="b"/></beam>
+  <note dur="4" dots="1" oct="3" pname="e"/><note dur="2" dots="1" oct="3" pname="g"/>
+</layer></staff></measure>
+<measure n="2"><staff n="1"><layer n="1">
+  <note xml:id="b1" dur="2" oct="3" pname="g"/><note dur="4" oct="3" pname="f"/><note dur="2" dots="1" oct="3" pname="e"/>
+</layer></staff></measure>
+<measure n="3"><staff n="1"><layer n="1">
+  <tuplet num="3" numbase="2"><note dur="4" oct="3" pname="e"/><note dur="4" oct="3" pname="e"/><note dur="4" oct="3" pname="e"/></tuplet>
+  <mRest/>
+</layer></staff></measure>
+<measure n="4"><staff n="1"><layer n="1"><note dur="2" dots="1" oct="3" pname="e"/></layer></staff></measure>
+</section>
+</score></mdiv></body></music></mei>`;
+
+describe("whole-score fixes", () => {
+  it("sets a missed time signature and flags measures that do not add up", () => {
+    const d = new MeiDoc(LEAD);
+    expect(d.getMeter()).toBeNull();
+    expect(d.measureIssues()).toEqual([]);
+    d.setMeter(12, 8);
+    const again = new MeiDoc(d.toString());
+    expect(again.getMeter()).toEqual([12, 8]);
+    // 1: 1½ + 1½ + 3 = 6 ✓ · 2: 2 + 1 + 3 = 6 ✓ · 3: triplet (2) + whole-measure rest = 8 ✕
+    // · 4: 3 of 6 is a short last measure (pickup), not an error.
+    expect(again.measureIssues().map((i) => [i.n, i.quarters])).toEqual([["3", 8]]);
+    expect(again.measureIssues()[0]!.expected).toBe(6);
+  });
+
+  it("removes a stray octave mark from the clef, keeping notes on their lines", () => {
+    const d = new MeiDoc(LEAD);
+    expect(d.clefOctave()).toBe(-1);
+    d.clearClefOctave();
+    expect(d.clefOctave()).toBe(0);
+    expect(d.describe("a1")?.oct).toBe(3);
+    expect(d.describe("b1")?.oct).toBe(4);
+  });
+});

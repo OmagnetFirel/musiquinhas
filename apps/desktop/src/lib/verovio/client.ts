@@ -14,6 +14,29 @@ export interface RenderResult {
 }
 
 let worker: Worker | null = null;
+let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * The worker holds Verovio's WASM heap (100+ MB once a score was rendered). Rendered pages
+ * live in the DOM, so the worker is shut down after a minute without jobs and started again
+ * on the next render (~1 s). Keeps idle memory low (docs/adr/0017).
+ */
+const IDLE_MS = 60_000;
+
+function touch(): void {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+}
+
+function scheduleIdle(): void {
+  touch();
+  idleTimer = setTimeout(() => {
+    if (pending.size === 0 && worker) {
+      worker.terminate();
+      worker = null;
+    }
+  }, IDLE_MS);
+}
 let nextId = 1;
 let version = "";
 const pending = new Map<
@@ -29,6 +52,7 @@ const pending = new Map<
 >();
 
 function getWorker(): Worker {
+  touch();
   if (worker) return worker;
   worker = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
   worker.onmessage = (e: MessageEvent<WorkerMessage>) => {
@@ -50,14 +74,17 @@ function getWorker(): Worker {
         break;
       case "done":
         pending.delete(m.id);
+        if (pending.size === 0) scheduleIdle();
         job.resolve({ pages: job.pages, midi: m.midi, timemap: m.timemap, timings: m.timings });
         break;
       case "mei":
         pending.delete(m.id);
+        if (pending.size === 0) scheduleIdle();
         job.resolveMei?.(m.mei);
         break;
       case "error":
         pending.delete(m.id);
+        if (pending.size === 0) scheduleIdle();
         job.reject(new Error(m.message));
         break;
     }
@@ -65,7 +92,7 @@ function getWorker(): Worker {
   return worker;
 }
 
-/** Starts the worker early so Verovio is warm when the first score opens. */
+/** Starts the worker ahead of a render (e.g. when a score is about to open). */
 export function warmUpVerovio(): void {
   getWorker();
 }

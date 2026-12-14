@@ -11,6 +11,9 @@
   import Toggle from "../components/Toggle.svelte";
   import ScoreView from "../components/ScoreView.svelte";
   import PracticePanel from "../components/PracticePanel.svelte";
+  import Mascot from "../components/Mascot.svelte";
+  import HarmonyPanel from "../components/harmony/HarmonyPanel.svelte";
+  import { settings } from "../settings.svelte";
   import { INSTRUMENTS, INSTRUMENT_GROUPS } from "../instruments";
   import { player, SPEED_MAX, SPEED_MIN, TRANSPOSE_RANGE } from "../player.svelte";
   import { router } from "../router.svelte";
@@ -154,6 +157,8 @@
     </div>
   </section>
 
+  <HarmonyPanel />
+
   {#if player.audioError}
     <p class="mb-4 rounded-card bg-btn-danger-bg px-4 py-2 text-sm text-btn-danger-fg">
       ✕ {player.audioError}
@@ -170,100 +175,105 @@
       <ScoreView />
     </div>
 
-    <aside
-      class="sticky top-0 w-64 shrink-0 rounded-card border border-border bg-card-bg p-4 shadow-card"
-      aria-label={t("player.parts")}
-    >
-      <h2 class="mb-3 text-lg text-ink">{t("player.parts")}</h2>
-      {#if !player.parts.length}
-        <p class="text-sm text-ink-muted">{t("player.loadingParts")}</p>
+    <div class="sticky top-0 flex w-64 shrink-0 flex-col gap-4">
+      {#if settings.mascot}
+        <Mascot active={router.current === "player" || router.current === "practice"} />
       {/if}
-      <ul class="flex flex-col gap-4">
-        {#each player.parts as part, i (part.name)}
-          <li>
-            <div class="mb-1.5 flex items-center justify-between gap-2">
-              <span class="truncate text-sm font-medium text-ink">{part.name}</span>
-              <span class="flex gap-1">
-                <button
-                  type="button"
-                  class="grid h-7 w-7 place-items-center rounded-input {part.muted
-                    ? 'bg-nav-active-bg text-nav-active-fg'
-                    : 'text-ink-muted hover:bg-surface-2'}"
-                  aria-pressed={part.muted}
-                  title={t("player.mute")}
-                  onclick={() => player.toggleMute(i)}
-                >
-                  <IconVolumeOff size={16} stroke={1.75} />
-                </button>
-                <button
-                  type="button"
-                  class="grid h-7 w-7 place-items-center rounded-input {part.solo
-                    ? 'bg-nav-active-bg text-nav-active-fg'
-                    : 'text-ink-muted hover:bg-surface-2'}"
-                  aria-pressed={part.solo}
-                  title={t("player.solo")}
-                  onclick={() => player.toggleSolo(i)}
-                >
-                  <IconHeadphones size={16} stroke={1.75} />
-                </button>
-              </span>
-            </div>
-            <select
-              class="h-9 w-full rounded-input border border-input-border bg-input-bg px-2 text-sm text-ink"
-              value={part.program}
-              onchange={(e) => player.setProgram(i, Number(e.currentTarget.value))}
-              aria-label={t("player.instrumentFor", { part: part.name })}
-            >
-              {#each INSTRUMENT_GROUPS as group (group)}
-                <optgroup label={group}>
-                  {#each INSTRUMENTS.filter((x) => x.group === group) as inst (inst.program)}
-                    <option value={inst.program}>{inst.name}</option>
-                  {/each}
-                </optgroup>
-              {/each}
-            </select>
-          </li>
-        {/each}
-      </ul>
+      <aside
+        class="rounded-card border border-border bg-card-bg p-4 shadow-card"
+        aria-label={t("player.parts")}
+      >
+        <h2 class="mb-3 text-lg text-ink">{t("player.parts")}</h2>
+        {#if !player.parts.length}
+          <p class="text-sm text-ink-muted">{t("player.loadingParts")}</p>
+        {/if}
+        <ul class="flex flex-col gap-4">
+          {#each player.parts as part, i (part.name)}
+            <li>
+              <div class="mb-1.5 flex items-center justify-between gap-2">
+                <span class="truncate text-sm font-medium text-ink">{part.name}</span>
+                <span class="flex gap-1">
+                  <button
+                    type="button"
+                    class="grid h-7 w-7 place-items-center rounded-input {part.muted
+                      ? 'bg-nav-active-bg text-nav-active-fg'
+                      : 'text-ink-muted hover:bg-surface-2'}"
+                    aria-pressed={part.muted}
+                    title={t("player.mute")}
+                    onclick={() => player.toggleMute(i)}
+                  >
+                    <IconVolumeOff size={16} stroke={1.75} />
+                  </button>
+                  <button
+                    type="button"
+                    class="grid h-7 w-7 place-items-center rounded-input {part.solo
+                      ? 'bg-nav-active-bg text-nav-active-fg'
+                      : 'text-ink-muted hover:bg-surface-2'}"
+                    aria-pressed={part.solo}
+                    title={t("player.solo")}
+                    onclick={() => player.toggleSolo(i)}
+                  >
+                    <IconHeadphones size={16} stroke={1.75} />
+                  </button>
+                </span>
+              </div>
+              <select
+                class="h-9 w-full rounded-input border border-input-border bg-input-bg px-2 text-sm text-ink"
+                value={part.program}
+                onchange={(e) => player.setProgram(i, Number(e.currentTarget.value))}
+                aria-label={t("player.instrumentFor", { part: part.name })}
+              >
+                {#each INSTRUMENT_GROUPS as group (group)}
+                  <optgroup label={group}>
+                    {#each INSTRUMENTS.filter((x) => x.group === group) as inst (inst.program)}
+                      <option value={inst.program}>{inst.name}</option>
+                    {/each}
+                  </optgroup>
+                {/each}
+              </select>
+            </li>
+          {/each}
+        </ul>
 
-      {#if player.harmony.length}
-        <div class="mt-5 border-t border-border pt-4">
-          <Toggle
-            pressed={player.accompaniment}
-            onclick={() => player.setAccompaniment(!player.accompaniment)}
-          >
-            {t("player.accompaniment")}
-          </Toggle>
-          <p class="mt-2 text-xs text-ink-muted">
-            {t("player.accompanimentHint", { n: player.harmony.length })}
-          </p>
-          {#if player.accompaniment}
-            <select
-              class="mt-3 h-9 w-full rounded-input border border-input-border bg-input-bg px-2 text-sm text-ink"
-              value={player.accompPattern}
-              onchange={(e) => player.setAccompaniment(true, e.currentTarget.value)}
-              aria-label={t("chart.pattern")}
+        {#if player.chords.length}
+          <div class="mt-5 border-t border-border pt-4">
+            <Toggle
+              pressed={player.accompaniment}
+              onclick={() => player.setAccompaniment(!player.accompaniment)}
             >
-              {#each PATTERNS as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
-            </select>
-            <select
-              class="mt-2 h-9 w-full rounded-input border border-input-border bg-input-bg px-2 text-sm text-ink"
-              value={player.accompProgram}
-              onchange={(e) =>
-                player.setAccompaniment(true, undefined, Number(e.currentTarget.value))}
-              aria-label={t("chart.instrument")}
-            >
-              {#each INSTRUMENT_GROUPS as group (group)}
-                <optgroup label={group}>
-                  {#each INSTRUMENTS.filter((x) => x.group === group) as inst (inst.program)}
-                    <option value={inst.program}>{inst.name}</option>
-                  {/each}
-                </optgroup>
-              {/each}
-            </select>
-          {/if}
-        </div>
-      {/if}
-    </aside>
+              {t("player.accompaniment")}
+            </Toggle>
+            <p class="mt-2 text-xs text-ink-muted">
+              {t("player.accompanimentHint", { n: player.chords.length })}
+            </p>
+            {#if player.accompaniment}
+              <select
+                class="mt-3 h-9 w-full rounded-input border border-input-border bg-input-bg px-2 text-sm text-ink"
+                value={player.accompPattern}
+                onchange={(e) => player.setAccompaniment(true, e.currentTarget.value)}
+                aria-label={t("chart.pattern")}
+              >
+                {#each PATTERNS as p (p.id)}<option value={p.id}>{p.label}</option>{/each}
+              </select>
+              <select
+                class="mt-2 h-9 w-full rounded-input border border-input-border bg-input-bg px-2 text-sm text-ink"
+                value={player.accompProgram}
+                onchange={(e) =>
+                  player.setAccompaniment(true, undefined, Number(e.currentTarget.value))}
+                aria-label={t("chart.instrument")}
+              >
+                {#each INSTRUMENT_GROUPS as group (group)}
+                  <optgroup label={group}>
+                    {#each INSTRUMENTS.filter((x) => x.group === group) as inst (inst.program)}
+                      <option value={inst.program}>{inst.name}</option>
+                    {/each}
+                  </optgroup>
+                {/each}
+              </select>
+            {/if}
+          </div>
+        {/if}
+      </aside>
+    </div>
   </div>
 {/if}

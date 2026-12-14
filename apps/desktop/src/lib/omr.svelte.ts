@@ -18,6 +18,7 @@ export type Region = [number, number, number, number];
 
 export const STAGE_LABEL: Record<string, string> = {
   prepare: "Preparando",
+  vector: "Lendo os símbolos direto do PDF",
   rasterize: "Convertendo a página em imagem (300 dpi)",
   omr: "Reconhecendo a partitura",
   ocr: "Lendo o texto e os acordes (OCR)",
@@ -89,7 +90,11 @@ class OmrStore {
           this.progress = null;
           const id = d.scoreId ?? d.chartId;
           if (d.error) this.error = d.error;
-          else if (id) this.onDone?.(id, d.duplicate, d.chartId ? "chart" : "score");
+          else if (id) {
+            // The file is imported: the Import screen goes back to the drop zone for the next one.
+            this.reset();
+            this.onDone?.(id, d.duplicate, d.chartId ? "chart" : "score");
+          }
         },
       );
     }

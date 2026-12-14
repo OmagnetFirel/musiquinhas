@@ -55,6 +55,24 @@
     review.select(el?.getAttribute("data-id") ?? null);
   }
 
+  const METERS = ["2/4", "3/4", "4/4", "5/4", "2/2", "3/8", "6/8", "9/8", "12/8"];
+
+  /** Quarter-note count in PT-BR decimal notation ("6,5"). */
+  function fmtBeats(q: number): string {
+    return String(Math.round(q * 100) / 100).replace(".", ",");
+  }
+
+  /** Selects a measure's first note and scrolls it into view. */
+  function jumpTo(id: string | null): void {
+    if (!id) return;
+    review.select(id);
+    void domTick().then(() =>
+      engraving
+        ?.querySelector(`[data-id="${CSS.escape(id)}"]`)
+        ?.scrollIntoView({ block: "center", behavior: "smooth" }),
+    );
+  }
+
   const DURATIONS: { dur: Duration; dots?: number; label: string; key: string }[] = [
     { dur: "1", label: "𝅝", key: "1" },
     { dur: "2", label: "𝅗𝅥", key: "2" },
@@ -307,6 +325,63 @@
         aria-label={t("review.tempo")}
       />
     </label>
+  </section>
+
+  <!-- Whole-score fixes: OMR misses compound meters and reads their "8" as a clef mark. -->
+  <section
+    class="mb-4 flex flex-wrap items-center gap-x-5 gap-y-2 rounded-card border border-border bg-card-bg px-4 py-2.5 text-sm shadow-card"
+    aria-label={t("review.scoreFixes")}
+  >
+    <label class="flex items-center gap-2 text-ink-2">
+      {t("review.meter")}
+      <select
+        class="h-9 rounded-input border border-input-border bg-input-bg px-2 text-ink"
+        value={review.meter ? review.meter.join("/") : ""}
+        onchange={(e) => {
+          const [c, u] = e.currentTarget.value.split("/").map(Number);
+          if (c && u) void review.setMeter(c, u);
+        }}
+      >
+        {#if !review.meter}<option value="">{t("review.meterMissing")}</option>{/if}
+        {#each METERS as m (m)}
+          <option value={m}>{m}</option>
+        {/each}
+        {#if review.meter && !METERS.includes(review.meter.join("/"))}
+          <option value={review.meter.join("/")}>{review.meter.join("/")}</option>
+        {/if}
+      </select>
+    </label>
+    {#if review.clefOctave !== 0}
+      <span class="flex items-center gap-2 text-ink-2">
+        {review.clefOctave < 0 ? t("review.clefBelow") : t("review.clefAbove")}
+        <Button variant="secondary" onclick={() => review.clearClefOctave()}>
+          {t("review.clefClear")}
+        </Button>
+      </span>
+    {/if}
+    {#if review.meter}
+      {#if review.issues.length}
+        <span class="flex flex-wrap items-center gap-1.5 text-ink-2" aria-live="polite">
+          <span class="text-chip-warning-fg">
+            ~ {t("review.issues", { n: review.issues.length, meter: review.meter.join("/") })}
+          </span>
+          {#each review.issues.slice(0, 24) as issue (issue.n)}
+            <button
+              type="button"
+              class="tabular rounded-pill bg-chip-warning-bg px-2 py-0.5 text-xs font-medium text-chip-warning-fg hover:brightness-95"
+              title={t("review.issueHint", {
+                n: issue.n,
+                got: fmtBeats(issue.quarters),
+                want: fmtBeats(issue.expected),
+              })}
+              onclick={() => jumpTo(issue.firstId)}>{issue.n}</button
+            >
+          {/each}
+        </span>
+      {:else}
+        <span class="text-chip-good-fg">✓ {t("review.noIssues")}</span>
+      {/if}
+    {/if}
   </section>
 
   {#if review.error}
